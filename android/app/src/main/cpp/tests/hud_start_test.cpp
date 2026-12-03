@@ -102,6 +102,65 @@ struct StartGate : SupportOnly, HUDStartGate {
     }
 };
 
+struct NamedStartGate : StartGate, IdentifiedStartGate {
+    GateDecision identified{GateFight, "fight", .88, "duel", false};
+    int named = 0;
+    GateDecision StartIdentifiedFight(const RGBA*, const std::string&) override {
+        ++named;
+        return identified;
+    }
+};
+
+// One control starts a covered-marker fight only for a complete HUD that also names a ninja:
+// such a HUD is put to the one-control entry (which accepts two controls as well), any other
+// to the two-control entry, each frame to one of them; a ninja without a control starts nothing.
+// Mirrors TestIdentifiedEntryNeedsNinjaOnCompleteHUD (internal/engine/start_fight_test.go).
+void testIdentifiedEntry() {
+    RGBA img = RGBA::New(MakeRect(0, 0, 128, 128));
+    const GateDecision fight{GateFight, "fight", .9, "duel", false}, refused{GateUncertain, "", 0, "", false};
+    struct Case {
+        const char* name;
+        std::string left, right;
+        GateDecision two, one;
+        bool unknown, want;
+        int twoCalls, named;
+    };
+    const std::vector<Case> cases = {
+        {"left ninja, one control", "宇智波佐助[侠隐江湖]", "", refused, fight, false, true, 0, 1},
+        {"right ninja, one control", "", "神秘面具男", refused, fight, false, true, 0, 1},
+        {"no ninja, one control", "", "", refused, fight, false, false, 1, 0},
+        {"ninja, no control", "宇智波佐助[侠隐江湖]", "", refused, refused, false, false, 0, 1},
+        {"two controls need no ninja", "", "", fight, refused, false, true, 1, 0},
+        {"ninja, two controls", "漩涡鸣人", "", fight, fight, false, true, 0, 1},
+        {"ninja on an incomplete HUD", "宇智波佐助[侠隐江湖]", "", refused, fight, true, false, 0, 0},
+        {"another profile's entry", "宇智波佐助[侠隐江湖]", "", refused, GateDecision{GateFight, "fight", .9, "camp", false},
+         false, false, 0, 1},
+    };
+    for (const auto& tc : cases) {
+        auto inner = std::make_shared<Inner>();
+        inner->result.LeftNinja = tc.left;
+        inner->result.RightNinja = tc.right;
+        inner->result.Beads[0].Unknown = tc.unknown;
+        auto gate = std::make_shared<NamedStartGate>();
+        gate->candidate = tc.two;
+        gate->identified = tc.one;
+        const Result r = NewGated(gate, inner)->AnalyzeAt(&img, Second);
+        check(r.Fighting == tc.want && !r.RoundOpening && gate->starts == tc.twoCalls && gate->named == tc.named,
+              std::string("identified entry: ") + tc.name);
+        if (tc.want) {
+            check(r.Scene == "fight" && r.LayoutProfile == "duel" && inner->preferred == "duel",
+                  std::string("identified entry keeps scene and profile: ") + tc.name);
+        }
+    }
+    // A gate without the one-control entry is unchanged by a ninja on the HUD.
+    auto inner = std::make_shared<Inner>();
+    inner->result.LeftNinja = "宇智波佐助[侠隐江湖]";
+    auto gate = std::make_shared<StartGate>();
+    gate->candidate = refused;
+    check(!NewGated(gate, inner)->AnalyzeAt(&img, Second).Fighting && gate->starts == 1,
+          "identified entry: a two-control gate stays a two-control gate");
+}
+
 void testCompleteHUDAndGated() {
     RGBA img = RGBA::New(MakeRect(0, 0, 128, 128));
     struct Case {
@@ -217,6 +276,89 @@ void testCompleteHUDAndGated() {
     }
 }
 
+// A layout binding left by an earlier page must not keep the covered-marker entry from a duel
+// whose own rows are complete. Recorded on a phone-sized capture (HUD scale 1.0): a matching
+// page gave "camp" one legal side from a single bead-coloured spot, and on the duel HUD the camp
+// slots fall on the neighbouring duel beads, so one camp side stayed legal and the engine never
+// let go of it. Real rgb engine, no assets; mirrors internal/engine/rgb/stale_binding_test.go.
+void testStaleLayoutBinding() {
+    const config::Config cfg = config::Default();
+    const Color blue{40, 200, 255, 255}, dark{28, 54, 98, 255};
+    const auto layout = std::make_shared<ConfiguredLayout>(detect::ModeAuto, cfg.Layout);
+    const auto blank = [] {
+        RGBA img = RGBA::New(MakeRect(0, 0, 960, 540));
+        for (int y = 0; y < 540; ++y)
+            for (int x = 0; x < 960; ++x) img.SetRGBA(x, y, Color{32, 32, 32, 255});
+        return img;
+    };
+    const auto bead = [](RGBA& img, const detect::BeadPosition& p, Color c) {
+        const int rx = 5, ry = 7;  // 4.8 x 6.5 reference px at scale 1
+        for (int dy = -ry; dy <= ry; ++dy)
+            for (int dx = -rx; dx <= rx; ++dx)
+                if (detect::InBeadDiamond(0, 0, 2 * rx, 2 * ry, dx, dy)) img.SetRGBA(p.X + dx, p.Y + dy, c);
+    };
+    RGBA page = blank(), fight = blank();
+    const detect::ContentArea area = layout->ContentArea(&fight).first;
+    for (const auto& p : layout->PositionsIn("camp", area))
+        if (p.Side == "right" && p.Idx == 0) bead(page, p, blue);
+    for (const auto& p : layout->PositionsIn("duel", area)) bead(fight, p, p.Idx < 2 ? blue : dark);
+    const TimeNs t0 = 1700000000LL * Second;
+    const auto only = [&](const char* profile, const RGBA& img) {
+        rgb::Engine e(layout, cfg.Vision);
+        e.Prefer(profile);
+        return e.AnalyzeAt(&img, t0);
+    };
+    // The situation itself; without it the checks below would prove nothing.
+    check(rgb::legalSides(only("camp", page).Beads) == 1 && rgb::legalSides(only("duel", page).Beads) == 0,
+          "stale binding: the page gives camp one legal side");
+    check(hasCompleteHUD(only("duel", fight)) && rgb::legalSides(only("camp", fight).Beads) == 1 &&
+              !hasCompleteHUD(only("camp", fight)),
+          "stale binding: complete duel rows leave camp one legal side");
+    {
+        rgb::Engine alone(layout, cfg.Vision);
+        check(alone.AnalyzeAt(&page, t0).LayoutProfile == "camp" &&
+                  alone.AnalyzeAt(&fight, t0 + 400 * Millisecond).LayoutProfile == "camp",
+              "stale binding: the engine alone keeps the page's layout");
+    }
+    // Whatever the page was (unknown, or a recognised hold page), the first duel frame starts.
+    for (const char* pageScene : {"", "queue", "vs"}) {
+        auto gate = std::make_shared<StartGate>();
+        gate->decision = GateDecision{GateUncertain, pageScene, .31, "", false};
+        auto g = NewGated(gate, std::make_shared<rgb::Engine>(layout, cfg.Vision));
+        check(!g->AnalyzeAt(&page, t0).Fighting && gate->starts == 0, "stale binding: the page is not a fight");
+        gate->decision = GateDecision{GateUncertain, "", .31, "", false};
+        const Result r = g->AnalyzeAt(&fight, t0 + 400 * Millisecond);
+        check(r.Fighting && r.LayoutProfile == "duel" && hasCompleteHUD(r) && gate->starts == 1 &&
+                  gate->sampledProfile == "duel",
+              std::string("stale binding: the duel starts after page \"") + pageScene + "\"");
+    }
+    // The binding goes only when nothing supports it: a complete HUD keeps it although the
+    // entry is refused, and so does a fight context while the HUD is hidden.
+    {
+        auto gate = std::make_shared<StartGate>();
+        gate->candidate = GateDecision{GateUncertain, "", 0, "", false};
+        auto inner = std::make_shared<Inner>();
+        inner->preferred = "duel";
+        auto g = NewGated(gate, inner);
+        check(!g->AnalyzeAt(&fight, t0).Fighting && gate->starts == 1 && inner->preferred == "duel",
+              "stale binding: a complete HUD keeps its layout");
+        inner->result.Beads[0].Unknown = true;
+        check(!g->AnalyzeAt(&fight, t0 + Second).Fighting && inner->preferred.empty(),
+              "stale binding: an incomplete HUD without a fight context drops it");
+    }
+    {
+        auto gate = std::make_shared<StartGate>();
+        auto inner = std::make_shared<Inner>();
+        auto g = NewGated(gate, inner);
+        check(g->AnalyzeAt(&fight, t0).Fighting && inner->preferred == "duel", "stale binding: fight context");
+        gate->support = false;
+        inner->result.Beads[0].Unknown = true;
+        const Result held = g->AnalyzeAt(&fight, t0 + Second);
+        check(!held.Fighting && held.Scene == "fight" && inner->preferred == "duel",
+              "stale binding: an occluded fight keeps its layout");
+    }
+}
+
 // Real NCC, not injected scores: every marker is an 8x8 patch of a deterministic
 // random frame. ROI geometry is exactly representable at this reference size.
 struct SceneFixture {
@@ -285,14 +427,17 @@ void testStartFight() {
         auto g = NewGated(f.c, std::make_shared<Inner>());
         check(f.c->SupportsFight(&f.img, "duel") && !g->AnalyzeAt(&f.img, Second).Fighting,
               "one current control can continue but cannot cold start");
-        f.add(MakeRect(0, 0, 32, 32), Pt(16, 16));
-        check(f.c->StartFight(&f.img, "duel").Kind == GateUncertain, "duplicate ROI is not independent");
+        // Independence is judged on the matched controls (Hit::Bounds), as in Go's
+        // "same region twice": the same control found by a second template is one region.
+        f.add(MakeRect(0, 0, 32, 32), Pt(8, 8));
+        check(f.c->StartFight(&f.img, "duel").Kind == GateUncertain, "duplicate control is not independent");
     }
-    for (int x : {16, 24}) {
+    // Two 8x8 controls 5 / 6 px apart overlap by 24 / 16 px of 64: more than a quarter is one region.
+    for (int dx : {5, 6}) {
         SceneFixture f;
         f.add(MakeRect(0, 0, 32, 32), Pt(8, 8));
-        f.add(MakeRect(x, 0, x + 32, 32), Pt(x + 8, 8));
-        check((f.c->StartFight(&f.img, "duel").Kind == GateFight) == (x == 24),
+        f.add(MakeRect(0, 0, 32, 32), Pt(8 + dx, 8));
+        check((f.c->StartFight(&f.img, "duel").Kind == GateFight) == (dx == 6),
               "overlap independence uses the original strict quarter-area limit");
     }
     for (const std::string sceneID : {"fight", "result", "vs"}) {
@@ -312,6 +457,71 @@ void testStartFight() {
         f.add(MakeRect(0, 0, 32, 32), Pt(8, 8));
         f.add(MakeRect(64, 0, 96, 32), Pt(72, 8), false);
         check(f.c->StartFight(&f.img, "duel").Kind == GateUncertain, "primary marker is not a second continuation");
+    }
+    // Where the two-control entry accepts, the one-control entry gives the same decision
+    // (Gated asks only one of them per frame).
+    for (const std::string profile : {"duel", "camp"}) {
+        SceneFixture f;
+        f.pair(profile);
+        const auto two = f.c->StartFight(&f.img, profile), one = f.c->StartIdentifiedFight(&f.img, profile);
+        check(two.Kind == GateFight && one.Kind == two.Kind && one.SceneID == two.SceneID &&
+                  one.Confidence == two.Confidence && one.LayoutProfile == two.LayoutProfile &&
+                  one.RoundOpening == two.RoundOpening,
+              "both entries agree on two controls");
+    }
+    // The one-control entry (a ninja was read on the HUD): one current control, nothing else relaxed.
+    for (const std::string profile : {"duel", "camp"}) {
+        SceneFixture f;
+        f.add(MakeRect(0, 0, 32, 32), Pt(8, 8), true, profile);
+        const auto d = f.c->StartIdentifiedFight(&f.img, profile);
+        check(d.Kind == GateFight && d.SceneID == "fight" && d.LayoutProfile == profile && d.Confidence >= .999 &&
+                  !d.RoundOpening && f.c->StartFight(&f.img, profile).Kind == GateUncertain,
+              "one accepted control starts only the identified entry");
+        check(f.c->StartIdentifiedFight(&f.img, "custom").Kind == GateUncertain &&
+                  f.c->StartIdentifiedFight(nullptr, profile).Kind == GateUncertain,
+              "identified entry rejects unsupported input");
+        auto inner = std::make_shared<Inner>();
+        inner->result.LayoutProfile = profile;
+        check(!NewGated(f.c, inner)->AnalyzeAt(&f.img, Second).Fighting, "one control without a ninja cannot cold start");
+        inner->result.RightNinja = "神秘面具男";
+        check(NewGated(f.c, inner)->AnalyzeAt(&f.img, Second).Fighting && inner->preferred == profile,
+              "actual Catalog starts an identified HUD on one control");
+        f.erase(MakeRect(0, 0, 32, 32));
+        check(f.c->StartIdentifiedFight(&f.img, profile).Kind == GateUncertain, "the control must be present now");
+    }
+    for (const std::string sceneID : {"fight", "result", "vs"}) {
+        for (bool continuation : {false, true}) {
+            SceneFixture f;
+            f.add(MakeRect(0, 0, 32, 32), Pt(8, 8));
+            f.add(MakeRect(0, 64, 32, 96), Pt(8, 72), continuation, sceneID == "fight" ? "camp" : "", sceneID);
+            f.c->minimumRegions[sceneID] = 3;
+            f.c->cfg.MinOtherScore = 1.01;
+            check(f.c->StartIdentifiedFight(&f.img, "duel").Kind == GateUncertain,
+                  "any accepted page/conflicting profile vetoes the identified entry too");
+        }
+    }
+    {
+        SceneFixture f;
+        f.add(MakeRect(64, 0, 96, 32), Pt(72, 8), false);
+        check(f.c->StartIdentifiedFight(&f.img, "duel").Kind == GateUncertain, "a primary marker is not a control");
+    }
+    {
+        SceneFixture f;
+        f.add(MakeRect(64, 0, 96, 32), Pt(72, 8));
+        Color px = f.img.RGBAAt(72, 8);
+        uint8_t v = static_cast<uint8_t>(255 - px.R);
+        f.img.SetRGBA(72, 8, Color{v, v, v, 255});
+        const double confidence = f.c->ScoreAll(&f.img)[0].Value;
+        check(confidence >= .9 && confidence < 1, "identified threshold boundary fixture");
+        f.c->cfg.MinFightScore = confidence;
+        const auto d = f.c->StartIdentifiedFight(&f.img, "duel");
+        check(d.Kind == GateFight && d.Confidence == confidence, "identified entry: inclusive configured minimum");
+        f.c->cfg.MinFightScore = std::nextafter(confidence, 1.);
+        check(f.c->StartIdentifiedFight(&f.img, "duel").Kind == GateUncertain, "identified entry: MinFightScore cannot be bypassed");
+        f.c->cfg.MinFightScore = .82;
+        f.c->templates[0].spec.Threshold = std::nextafter(confidence, 1.);
+        f.c->preparedValid = false;
+        check(f.c->StartIdentifiedFight(&f.img, "duel").Kind == GateUncertain, "identified entry: the template's own threshold stays");
     }
     {
         SceneFixture f;
@@ -1087,6 +1297,8 @@ int main() {
     testRegionCalibrationSpecialRows();
     testFrameGeometry();
     testCompleteHUDAndGated();
+    testIdentifiedEntry();
+    testStaleLayoutBinding();
     testStartFight();
     testSupportHints();
     std::cout << "HUD start/continuation regressions: " << checks << " checks passed\n";

@@ -1,15 +1,16 @@
 package com.narutotimer.ui
 
 // Owner: kt-overlay-ui
-// Port of: internal/ui/settings.go openSettings / applySettings / sideMode / sideLabel，
+// Port of: internal/ui/settings.go openSettings / applySettings，
 //          internal/ui/run.go splitNames，internal/ui/mini.go（迷你不透明度）、internal/ui/appearance.go
 //          （窗口不透明度/字号的取值范围与步进）。
 //
 // 主界面（纯代码布局，无 AndroidX）：
 //  - 「开始使用」三步：无障碍服务 → 悬浮计时 → 录屏识别（推荐），每步一个状态点和一个按钮。
 //  - 「实时状态」：对局/认边、识别循环、资源、录屏免确认，每秒刷新。
-//  - 「对局设置」（Go openSettings）：认边方式/记住认边点选即生效；账号名与对面忍者在"保存设置"时
-//    经 session.applySettings 生效。回到前台时只回填用户没有改动过的输入框。
+//  - 「对局设置」（Go openSettings）：我方所在边（不认边/自动/左/右，默认不认边 = 两边计时）、两边显示、
+//    记住认边点选即生效；账号名与对面忍者在"保存设置"时经 session.applySettings 生效。回到前台时只
+//    回填用户没有改动过的输入框。
 //  - 「高级设置」：悬浮窗外观、采集与调试、区域校准、在线更新、电脑 ADB、账号名图片导入。
 // 不移植：窗口置顶、OCR、GPU、诊断录制、真悬浮窗开关（Android 悬浮窗始终是真悬浮窗）。
 
@@ -94,6 +95,7 @@ class MainActivity : Activity() {
 
     // 设置区。
     private lateinit var sideGroup: RadioGroup
+    private lateinit var sideNoteText: TextView
     private lateinit var rememberChk: CheckBox
     private lateinit var preMatchSideChk: CheckBox
     private lateinit var namesEdit: EditText
@@ -124,7 +126,7 @@ class MainActivity : Activity() {
     private lateinit var calibText: TextView
     private lateinit var calibResetBtn: Button
 
-    private val sideIds = IntArray(3)
+    private val sideIds = IntArray(SIDE_LABELS.size)
     private val modeIds = IntArray(2)
 
     /** 程序化回填控件时为 true：控件回调不得再写回 Session/Settings。 */
@@ -256,16 +258,18 @@ class MainActivity : Activity() {
         sideGroup.setOnCheckedChangeListener { _, checkedId ->
             if (syncing) return@setOnCheckedChangeListener
             val i = sideIds.indexOf(checkedId)
-            if (i >= 0) session.selectSideMode(sideMode(SIDE_LABELS[i]))
+            if (i >= 0) session.selectSideMode(SIDE_MODES[i])
             refreshStatus()
         }
         Ui.add(basics, sideGroup, 0f)
+        sideNoteText = Ui.note(this, "").also { Ui.add(basics, it, 0f) }
+        bothChk = check("同时显示左右两边（取消后只显示对面一边）") { on -> session.setShowBothSides(on) }
+        Ui.add(basics, bothChk, 4f)
         rememberChk = check("记住认边方式（下次启动沿用）") { on -> session.setRememberSide(on) }
         Ui.add(basics, rememberChk, 0f)
-        Ui.add(basics, Ui.note(this, "选的是我方；悬浮窗计时的是另一边。自动认边未完成时显示“待认边”。"), 2f)
 
-        preMatchSideChk = check("开局/换人画面自动认边（可选）") { on -> settings.preMatchSideRecognition = on }
-        Ui.add(basics, preMatchSideChk, 10f)
+        preMatchSideChk = check("开局/换人画面也认边（选「自动」时可用）") { on -> settings.preMatchSideRecognition = on }
+        Ui.add(basics, preMatchSideChk, 0f)
         Ui.add(basics, Ui.note(this, "默认关闭。开启后，请填写并保存完整账号名（含装饰符号）；在开局或死亡换人的 VS 画面读取底部账号。" +
             "只确认完整我方名字，不凭陌生名字反推；手动选左/右始终优先，不影响已有倒计时。"), 2f)
         Ui.add(basics, Ui.text(this, "我的名字", 13f, Ui.TEXT_2), 14f)
@@ -275,8 +279,8 @@ class MainActivity : Activity() {
             isSingleLine = true
         }
         Ui.add(basics, namesEdit, 0f)
-        Ui.add(basics, Ui.note(this, "填好就能自动认边：对局中本机读取血条上方「忍者名(账号)」里的账号（不联网、不上传），与这里的名字逐字相同就认出我方，" +
-            "账号末尾被支援忍者头像挡住时看得见的前半段也算。游戏里的装饰符号（如 ღ）可照抄也可省略。不需要导入图片；读不出时可在上面选左边/右边。"), 2f)
+        Ui.add(basics, Ui.note(this, "只有上面选「自动」时才用：对局中本机读取血条上方「忍者名(账号)」里的账号（不联网、不上传），与这里的名字逐字相同就认出我方，" +
+            "账号末尾被支援忍者头像挡住时看得见的前半段也算。游戏里的装饰符号（如 ღ）可照抄也可省略。不需要导入图片；读不出时按两边计时，也可在上面选左边/右边。"), 2f)
         Ui.add(basics, Ui.text(this, "对面忍者（可选）", 13f, Ui.TEXT_2), 10f)
         ninjaEdit = EditText(this).apply {
             hint = "留空自动识别"
@@ -326,8 +330,6 @@ class MainActivity : Activity() {
             if (on != (settings.overlayMode == "mini")) session.setMiniMode(on)
         }
         Ui.add(advancedPanel, modeGroup, 0f)
-        bothChk = check("左右两边都显示替身倒计时") { on -> session.setShowBothSides(on) }
-        Ui.add(advancedPanel, bothChk, 0f)
         opacityText = Ui.text(this, "", 13f, Ui.TEXT_2).also { Ui.add(advancedPanel, it, 8f) }
         opacityBar = slider(WINDOW_OPACITY_MIN, WINDOW_OPACITY_MAX, OPACITY_STEP) { v ->
             settings.windowOpacity = v.toFloat()
@@ -417,7 +419,8 @@ class MainActivity : Activity() {
                 refreshWarnSound()
             },
         ), 6f)
-        Ui.add(advancedPanel, Ui.note(this, "变红和提示音默认关闭，可单独开启；每次倒计时只响一次。音效支持 WAV / MP3 / OGG / M4A（5 MB 以内），导入后复制保存在应用内。"), 4f)
+        Ui.add(advancedPanel, Ui.note(this, "变红和提示音默认关闭，可单独开启；每次倒计时只响一次。提示音只跟对面的倒计时，所以要先选左边/右边，或由「自动」认出我方。" +
+            "音效支持 WAV / MP3 / OGG / M4A（5 MB 以内），导入后复制保存在应用内。"), 4f)
         noticeChk = check("打开应用时显示公告") { on -> settings.showNotice = on }
         Ui.add(advancedPanel, noticeChk, 6f)
 
@@ -456,8 +459,8 @@ class MainActivity : Activity() {
         section(advancedPanel, "账号名图片（可选）", 18f)
         Ui.add(advancedPanel, Ui.note(
             this,
-            "一般不需要：填好「我的名字」后，对局中会用本机文字识别读血条上方的账号自动认边。" +
-                "图片只是补充，同样需要开启「开局/换人画面自动认边」才能在 VS 画面认边：① 在 VS 画面用这台手机截屏；② 裁下画面底部自己账号名那一行字" +
+            "一般不需要：我方所在边选「自动」并填好「我的名字」后，对局中会用本机文字识别读血条上方的账号认边。" +
+                "图片只是补充，同样需要开启「开局/换人画面也认边」才能在 VS 画面认边：① 在 VS 画面用这台手机截屏；② 裁下画面底部自己账号名那一行字" +
                 "（贴着文字裁，不带头像和段位，不要缩放）；③ 下面填与「我的名字」完全相同的账号名，点「导入图片」。" +
                 "导入时会按本机屏幕换算成识别用的尺寸。认出我方后会自动收集对面的账号名图片（只保留最近 ${IdentityStore.SEEN_CAP} 张，可随时清除）。",
         ), 2f)
@@ -600,9 +603,11 @@ class MainActivity : Activity() {
     }
 
     private fun syncSide() {
-        val label = sideLabel(settings.playerSide)
-        val i = SIDE_LABELS.indexOf(label).coerceAtLeast(0)
+        val i = SIDE_MODES.indexOf(sideChoice(settings)).coerceAtLeast(0)
         if (sideGroup.checkedRadioButtonId != sideIds[i]) sideGroup.check(sideIds[i])
+        sideNoteText.text = sideChoiceNote(settings)
+        // The VS footer is only read for 自动.
+        preMatchSideChk.isEnabled = settings.autoSideRecognition
     }
 
     private fun syncMode() {
@@ -614,7 +619,7 @@ class MainActivity : Activity() {
         syncing = true
         try {
             when (key) {
-                Settings.KEY_PLAYER_SIDE -> syncSide()
+                Settings.KEY_PLAYER_SIDE, Settings.KEY_AUTO_SIDE_RECOGNITION, Settings.KEY_PLAYER_NAMES -> syncSide()
                 Settings.KEY_REMEMBER_SIDE -> rememberChk.isChecked = settings.rememberSide
                 Settings.KEY_PRE_MATCH_SIDE_RECOGNITION -> preMatchSideChk.isChecked = settings.preMatchSideRecognition
                 Settings.KEY_OVERLAY_MODE -> syncMode()
@@ -735,7 +740,7 @@ class MainActivity : Activity() {
         val names = splitNames(namesEdit.text.toString())
         val ninja = GoText.trimSpace(ninjaEdit.text.toString())
         val i = sideIds.indexOf(sideGroup.checkedRadioButtonId).coerceAtLeast(0)
-        session.applySettings(names, ninja, sideMode(SIDE_LABELS[i]), rememberChk.isChecked)
+        session.applySettings(names, ninja, SIDE_MODES[i], rememberChk.isChecked)
         loadedNames = null
         loadedNinja = null
         loadFromSettings()
@@ -809,7 +814,7 @@ class MainActivity : Activity() {
         val side = when (session.side) {
             "left" -> "我方在左边"
             "right" -> "我方在右边"
-            else -> "待认边" + sideHint()
+            else -> if (settings.autoSideRecognition) "待认边" + sideHint() else "两边计时"
         }
         matchText.text = (if (session.fighting) "对局中 · " else "未在对局 · ") + side
         matchText.setTextColor(if (session.fighting) Ui.OK else Ui.TEXT)
@@ -1168,8 +1173,29 @@ class MainActivity : Activity() {
         private const val DEFAULT_MINI_OPACITY = 0.85
         private const val OPACITY_STEP = 0.05
 
-        /** Go sideSel 选项。 */
-        private val SIDE_LABELS = arrayOf("自动认边", "左边", "右边")
+        /**
+         * 我方所在边的选项（Go sideSel 加「不认边」）与对应的 Session.selectSideMode 取值。安卓默认
+         * 不认边：两边都计时，不需要知道我方在哪边。
+         */
+        val SIDE_LABELS = arrayOf("不认边", "自动", "左边", "右边")
+        val SIDE_MODES = arrayOf("none", "auto", "left", "right")
+
+        /** Which of [SIDE_MODES] the stored settings amount to. */
+        fun sideChoice(settings: Settings): String = when {
+            settings.playerSide == "left" || settings.playerSide == "right" -> settings.playerSide
+            settings.autoSideRecognition -> "auto"
+            else -> "none"
+        }
+
+        /** The line under the side choice: what it does, and what 自动 still needs. */
+        fun sideChoiceNote(settings: Settings): String = when (sideChoice(settings)) {
+            "left" -> "我方在左边，右边是对面。"
+            "right" -> "我方在右边，左边是对面。"
+            "auto" ->
+                if (settings.playerNames.isEmpty()) "「自动」要先填「我的名字」并保存；认出我方之前按两边计时。"
+                else "对局中读血条上方的账号名找我方；认出之前按两边计时。"
+            else -> "左右两边的替身都计时，不用任何设置。只想看对面：选左边/右边（我方所在的一边），或选「自动」。"
+        }
         /** Go miniSel 选项。 */
         private val MODE_LABELS = arrayOf("完整卡片", "迷你卡片")
         /** Go ninjaEntry 选项（除空串外）。 */
@@ -1177,20 +1203,6 @@ class MainActivity : Activity() {
             NinjaRules.FIFTH_MIZUKAGE, NinjaRules.HASHIRAMA, NinjaRules.MADARA, NinjaRules.OBITO, NinjaRules.NARUTO,
             NinjaRules.HANZO_EDO,
         )
-
-        /** Go sideMode。 */
-        fun sideMode(label: String): String = when (label) {
-            "左边", "left" -> "left"
-            "右边", "right" -> "right"
-            else -> "auto"
-        }
-
-        /** Go sideLabel。 */
-        fun sideLabel(mode: String): String = when (mode) {
-            "left" -> "左边"
-            "right" -> "右边"
-            else -> "自动认边"
-        }
 
         /** Go splitNames（另把换行也当分隔符）：全角逗号、顿号、空格 → ','，NormalizeName，去空去重保序。 */
         fun splitNames(s: String): List<String> {

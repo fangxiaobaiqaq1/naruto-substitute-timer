@@ -94,10 +94,22 @@ android/
 
 - 头文件：`nt/scene.h`（本模块拥有）。
 - 公开 API：`scene::Load(cfg, err)`、`scene::NewGate(cfg, description, err)`、`Catalog`（`engine::Gate` +
-  `engine::FightSupportGate` + `engine::HUDStartGate`：`DecideAt`、`SupportsFight`、`StartFight`、`ScoreAll`）、`ColorGate`。
+  `engine::FightSupportGate` + `engine::HUDStartGate` + `engine::IdentifiedStartGate`：`DecideAt`、`SupportsFight`、
+  `StartFight`、`StartIdentifiedFight`、`ScoreAll`）、`ColorGate`。
 - 回合标签被浮窗遮住时，`StartFight` 要求当前帧两个独立区域的战斗控件均通过原模板阈值及 MinFightScore；
   其他页或竞争布局的已接受模板一律否决。`Gated` 还必须验证两侧完整、合法、高置信豆排与槽数。
-  单个控件只允许延续已确认对局，不能冷启动；备用入口不推断 RoundOpening，也不凭首次豆数开钟。
+  备用入口不推断 RoundOpening，也不凭首次豆数开钟。
+- `StartIdentifiedFight`：内层引擎在**同一帧**认出了至少一侧忍者（`Result.LeftNinja/RightNinja`，名字模板或头像的
+  当前像素证据，不含候选名）时，`Gated` 改问它而不问 `StartFight`（每帧只扫描一次）：此时一个控件即可，两个控件
+  时结论与 `StartFight` 完全相同；阈值、MinFightScore 与全部否决规则同 `StartFight`。原因：普攻键按忍者绘制（刀而不是拳头，`raw-attack-continuity` 只认拳头），这类忍者的
+  对局只有替身键一个控件能匹配，回合标签被盖住时一直进不了对局（视频 15）。没有认出忍者时，单个控件仍只能延续
+  已确认对局，不能冷启动。
+- 手机/平板上技能键比 HUD 小一号：清单里普攻键与替身键一样有小尺寸变体（`raw-attack-compact/small/medium` =
+  0.65/0.7/0.75，同一张图、同一阈值），否则这些设备上普攻键永远不匹配，两控件入口用不上（`assets/templates/README.md`）。
+- 没有对局上下文（`lastFight_` 为空）且当前帧豆排不完整时，`Gated` 清除内层引擎的布局绑定（`Prefer("")`）：
+  内层引擎只要锁定的布局还有一侧读数合法就不换，匹配/加载页上的一个豆色像素曾把它锁在 camp，随后的 duel
+  明明豆排完整也一直按 camp 读，冷启动入口永远不被调用（视频 16 缩到采集分辨率时）。有对局上下文（遮挡）或
+  当前豆排完整时绑定保留。
 - 资源：`AssetStore::Text("templates/manifest.json")`；模板/掩膜 `AssetStore::Image("templates/" + file)`，
   灰度一律 `match::ToGrayAsset`。Android 永远走 Go 的「内置清单」分支（`cfg.Scene.Manifest` 只用于判断是否为默认值）。
 - 依赖：match、detect、engine（GateDecision 等类型）、config、nt/parallel.h（forEach）。
@@ -180,8 +192,9 @@ android/
   保持期间留读法、时限 4 s）见 nt/hudtext.h 开头。
 - 线程：`hudtext::Worker` 一个常驻线程，一次一个任务（每个任务另起 1 个线程分行）；模型第一次需要时从 AssetManager
   读，空闲 20 s 释放（`nativeReleaseTextModel` 立即释放）。分析线程只做裁条、像素签名和字形核验，从不等待识别。
-- Kotlin 每帧 `nativeSetTextRecognition(session.wantsTextRecognition())`：只在「自动认边」且我方未知时读。
-- 可选 `Settings.preMatchSideRecognition` / `config.UI.PreMatchSideRecognition`（默认 false）：JNI `nativeSetPreMatchSideRecognition(on)`（`(Z)V`）同步到 `hudtext::Engine::SetPreMatchSideRecognition` 与 `Gated` 的 VS 图片认边开关。它独立于战斗顶部 OCR；只在已确认 `scene == "vs"` 读取底部账号，三人开局和单人死亡换人均使用相同底栏，不新增开局事件、不修改 Hold/SideClock。新任务绑定配置账号快照，只允许完整我方账号三视图至少两票、两次不同采集时间、当前整条底部账号 ROI 的白字签名（不能用只覆盖短账号的局部 proof，否则追加后缀仍会误认）；不凭陌生装饰词反推对方，不用部分前缀。底部 ROI 使用 960×540 参考的左右/底部锚点（左 `.11,.905,.08,.05`，右 `.828,.905,.085,.05`）；不跟随战斗豆/头像校准。
+- Kotlin 每帧（以及 `FrameLoop.start` 时）`nativeSetTextRecognition(session.wantsTextRecognition())`：只在
+  `Settings.autoSideRecognition`（「自动」，安卓默认关）开着、没有手动选边且我方未知时读。
+- 可选 `Settings.preMatchSideRecognition` / `config.UI.PreMatchSideRecognition`（默认 false）：JNI `nativeSetPreMatchSideRecognition(on)`（`(Z)V`，安卓传 `Settings.preMatchSideActive` = 自动认边开着且本开关开着）同步到 `hudtext::Engine::SetPreMatchSideRecognition` 与 `Gated` 的 VS 图片认边开关。它独立于战斗顶部 OCR；只在已确认 `scene == "vs"` 读取底部账号，三人开局和单人死亡换人均使用相同底栏，不新增开局事件、不修改 Hold/SideClock。新任务绑定配置账号快照，只允许完整我方账号三视图至少两票、两次不同采集时间、当前整条底部账号 ROI 的白字签名（不能用只覆盖短账号的局部 proof，否则追加后缀仍会误认）；不凭陌生装饰词反推对方，不用部分前缀。底部 ROI 使用 960×540 参考的左右/底部锚点（左 `.11,.905,.08,.05`，右 `.828,.905,.085,.05`）；不跟随战斗豆/头像校准。
 - `engine::Engine::NeedsAnalysis(TimeNs)` 默认 false，`hudtext::Engine` 在启停/账号变化、异步完成、确认/重试到期时要求重分析。`DedupedAnalysis` 此时不复用旧识别，但交付层的像素指纹和 `Duplicate` 不变；可出现 `Reused=false && Duplicate=true`，不能因此给豆变化增加确认票。关闭 VS 开关要使缓存输出失效，不能以重建 Pipeline/ResetDelivery 冒充新采集。Session 的自动侧别缓存须记录是否来自 VS；关闭开关立即清除该来源的缓存，保留战斗来源与手动侧别，不重置时钟。
 
 ### kt-tracker
@@ -196,6 +209,16 @@ android/
     `nextTickDelayNanos(now)`、`overlayState(now): OverlayState`、`fighting`、`side`、`revision`、
     `swapSide()`、`lockSide(side)`、`selectSideMode(mode)`、`setRememberSide(b)`、
     `applySettings(names, ninjaQuery, sideMode, remember)`、`setShowBothSides(b)`、`setMiniMode(b)`、`resyncObservation()`。
+  - 安卓的我方所在边有四种（`selectSideMode` / `applySettings` 的 mode）：`"none"` 不认边（默认）、`"auto"` 自动认边、
+    `"left"` / `"right"` 手动。存储：`Settings.playerSide`（left/right，其余为 `"auto"` = 没有手动选）+
+    `Settings.autoSideRecognition`（没有手动选时是否认边，默认 false）。不认边时不读文字、不采用 native 报告的
+    任何一侧（账号名图片也不采用），`swapSide()` 循环为 无 → 左 → 右 → 无。Go/Windows 没有「不认边」，
+    sessioncheck 的 `side=auto` 对应安卓的 `"auto"`。
+  - 默认 `Settings.showBothSides = true`。`OverlayState.showBothSides` 是这个设置，`OverlayState.bothShown` 是卡片实际
+    画法：设置开着，或者不知道我方在哪边（没有可以单独显示的「对面」）时都画左右两栏，所以卡片不会因为认不出边
+    而没有倒计时。不认边时 `tagText` / `sideModeText` / 无钟时的 `primaryText` 为「两边计时」。
+  - 升级迁移（`Settings` 构造时一次）：存储里还没有 `autoSideRecognition` 时，填过「我的名字」的保持自动认边，
+    原来只显示对面的（自动认边或记住的手动边）保持单边显示；其余按新默认。
   - `OverlayState`（不可变数据类）、`TimerColors`。
   - `SideClock` 方法与 Go 一一对应（时间 = `System.nanoTime()` 纳秒，0 = 零时刻）。
   - `NinjaRules.dualCooldown/normalize/shortLabel`。
@@ -203,7 +226,7 @@ android/
 - 帧时间：用 `AnalysisResult.capturedAtNanos`（Go f.CapturedAt），不是分析完成时间。
 - 新采集到的 `Duplicate` 只通过 `SideClock.holdObservation(ready, at)` 维持最近一次完整观测的有效时间，
   不增加确认票、不重新创建基线、不连接已超时的采集间隙；乱序时间拒绝。`onHeartbeat` 仍无操作。
-- 无有效时钟时 `OverlayState.primaryText` 区分待采集、待识别、待机、待认边、待替身；已确认时钟优先继续走。
+- 无有效时钟时 `OverlayState.primaryText` 区分待采集、待识别、待机、两边计时（不认边）、待认边（自动认边还没认出）、待替身；已确认时钟优先继续走。
 - 主机连续链入口：`bash android/tools/chaincheck/run.sh`，使用生产 JNI/Decoder/Settings/Session/SideClock。
   平台 stub 仅供主机调用 direct RGBA buffer；它不验证设备录屏、HardwareBuffer、FrameLoop 调度或 Canvas。
 

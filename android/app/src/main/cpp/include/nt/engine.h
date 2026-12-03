@@ -174,6 +174,18 @@ public:
     virtual GateDecision StartFight(const RGBA* img, const std::string& profile) = 0;
 };
 
+// IdentifiedStartGate is the same entry with one current battle control, for a
+// HUD on which the inner engine also read a ninja (title or portrait). The
+// attack control is drawn per ninja, so many duels show one matching control
+// only; the ninja is the third independent piece of evidence in its place.
+// It accepts whatever StartFight accepts, with the same decision, so Gated asks
+// it instead of StartFight (one scan) for such a HUD, with the same complete rows.
+class IdentifiedStartGate {
+public:
+    virtual ~IdentifiedStartGate() = default;
+    virtual GateDecision StartIdentifiedFight(const RGBA* img, const std::string& profile) = 0;
+};
+
 // Identity 是 VS / 换人画面上认出的双方账号。
 struct Identity {
     std::string Side;

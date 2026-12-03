@@ -353,6 +353,13 @@ class OverlayController(
     private fun toggleBothSides() {
         val on = !(currentState()?.showBothSides ?: settings.showBothSides)
         session.setShowBothSides(on)
+        // Nothing changes on the card until a side is known; say what that takes.
+        if (!on && session.side.isEmpty()) {
+            toast(
+                if (settings.autoSideRecognition) "认出我方后只显示对面；认出之前仍显示两边"
+                else "只看对面要先知道我方在哪边：点「换边」选左/右，或在设置里选「自动」",
+            )
+        }
         refreshSoon()
     }
 

@@ -582,6 +582,20 @@ bool Catalog::SupportsFight(const RGBA* img, const std::string& profile) {
 // in independent regions. Any accepted other-page or competing-profile marker
 // vetoes entry. Gated must verify both complete bean rows before calling this.
 engine::GateDecision Catalog::StartFight(const RGBA* img, const std::string& profile) {
+    return startFight(img, profile, 2);
+}
+
+// StartIdentifiedFight is StartFight with one control instead of two, for a HUD
+// on which Gated also read a ninja (title or portrait): the attack control is
+// drawn per ninja (a blade instead of the fist), so a duel of such a ninja has
+// one matching control only, and under a covered round label it never started.
+// Thresholds, the minimum score and every veto are those of StartFight, and two
+// controls give the very decision StartFight gives.
+engine::GateDecision Catalog::StartIdentifiedFight(const RGBA* img, const std::string& profile) {
+    return startFight(img, profile, 1);
+}
+
+engine::GateDecision Catalog::startFight(const RGBA* img, const std::string& profile, size_t controls) {
     const engine::GateDecision blocked{engine::GateUncertain, "", 0, "", false};
     if (profile != "camp" && profile != "duel") return blocked;
     auto [ca, supported] = contentArea(img);
@@ -613,7 +627,7 @@ engine::GateDecision Catalog::StartFight(const RGBA* img, const std::string& pro
             confidence = std::min(confidence, hits[i].Value);
         }
     }
-    if (regions.size() < 2 || confidence < cfg.MinFightScore) return blocked;
+    if (regions.size() < controls || confidence < cfg.MinFightScore) return blocked;
     return engine::GateDecision{engine::GateFight, id, confidence, profile, false};
 }
 

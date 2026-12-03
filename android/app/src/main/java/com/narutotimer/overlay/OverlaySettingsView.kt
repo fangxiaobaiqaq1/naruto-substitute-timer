@@ -62,6 +62,7 @@ class OverlaySettingsView(
     private val statusText = Ui.text(context, "悬浮窗：运行中", 14f)
 
     private val sideGroup = RadioGroup(context)
+    private val sideNote = Ui.note(context, "")
     private val remember = CheckBox(context)
     private val preMatchSide = CheckBox(context)
     private val both = CheckBox(context)
@@ -104,9 +105,11 @@ class OverlaySettingsView(
             if ((!initialized || key == Settings.KEY_NINJA_QUERY) && !ninja.hasFocus()) {
                 ninja.setText(settings.ninjaQuery)
             }
-            sideGroup.check(sideGroup.getChildAt(SIDES.indexOf(settings.playerSide).coerceAtLeast(0)).id)
+            sideGroup.check(sideGroup.getChildAt(SIDES.indexOf(MainActivity.sideChoice(settings))).id)
             remember.isChecked = settings.rememberSide
             preMatchSide.isChecked = settings.preMatchSideRecognition
+            // The VS footer is only read for 自动.
+            preMatchSide.isEnabled = settings.autoSideRecognition
             both.isChecked = settings.showBothSides
             modeGroup.check(modeGroup.getChildAt(if (settings.overlayMode == "mini") 1 else 0).id)
             setBar(fullOpacity, settings.windowOpacity, FULL_OPACITY_MIN, OPACITY_STEP)
@@ -218,21 +221,22 @@ class OverlaySettingsView(
     private fun buildGamePanel(): View {
         val p = panel()
         Ui.add(p, Ui.title(context, "我方位置"), 0f)
-        radio(sideGroup, listOf("自动", "左边", "右边"))
+        radio(sideGroup, MainActivity.SIDE_LABELS.toList())
         sideGroup.setOnCheckedChangeListener { group, id ->
             if (syncing) return@setOnCheckedChangeListener
             session.selectSideMode(SIDES[group.indexOfChild(group.findViewById(id)).coerceAtLeast(0)])
         }
         Ui.add(p, sideGroup, 2f)
+        Ui.add(p, sideNote, 0f)
+        both.text = "同时显示左右两边"
+        both.setOnCheckedChangeListener { _, checked -> if (!syncing) session.setShowBothSides(checked) }
+        Ui.add(p, both, 4f)
         remember.text = "记住认边方式"
         remember.setOnCheckedChangeListener { _, checked -> if (!syncing) session.setRememberSide(checked) }
         Ui.add(p, remember, 0f)
-        both.text = "同时显示两边计时"
-        both.setOnCheckedChangeListener { _, checked -> if (!syncing) session.setShowBothSides(checked) }
-        Ui.add(p, both, 0f)
-        preMatchSide.text = "开局/换人画面自动认边（可选）"
+        preMatchSide.text = "开局/换人画面也认边（选「自动」时可用）"
         preMatchSide.setOnCheckedChangeListener { _, checked -> if (!syncing) settings.preMatchSideRecognition = checked }
-        Ui.add(p, preMatchSide, 6f)
+        Ui.add(p, preMatchSide, 0f)
         Ui.add(p, Ui.note(context, "默认关闭。开启后请填写并保存完整账号名（含装饰符号）；开局或死亡换人的 VS 底栏只确认完整我方名字，" +
             "不凭陌生名字反推。手动选左/右始终优先，不影响已有倒计时。"), 2f)
         Ui.add(p, Ui.title(context, "我的名字"), 12f)
@@ -246,7 +250,7 @@ class OverlaySettingsView(
         ninja.isSingleLine = true
         Ui.add(p, ninja, 2f)
         Ui.add(p, Ui.note(context, "名字和忍者点「保存」生效；其余选项立即生效。左/右指我方，计时的是对面。" +
-            "自动认边只要填「我的名字」：对局中会读血条上方的账号名（本机识别，不上传）。" +
+            "「我的名字」只有选「自动」时才用：对局中会读血条上方的账号名（本机识别，不上传）。" +
             "自己的名字被挡住时看对面的名字反推（与电脑版相同），名字要与游戏里一致，填错可能认错边。"), 8f)
         return p
     }
@@ -355,6 +359,7 @@ class OverlaySettingsView(
     }
 
     private fun updateLabels() {
+        sideNote.text = MainActivity.sideChoiceNote(settings)
         fullOpacityText.text = String.format(Locale.ROOT, "完整卡片不透明度：%.0f%%", settings.windowOpacity * 100)
         miniOpacityText.text = String.format(Locale.ROOT, "迷你卡片不透明度：%.0f%%", settings.miniOpacity * 100)
         sizeText.text = String.format(Locale.ROOT, "悬浮窗大小：%.0f%%", settings.fontScale * 100)
@@ -395,7 +400,8 @@ class OverlaySettingsView(
         const val MINI_OPACITY_MIN = 0.20f
         const val OPACITY_STEP = 0.05f
         const val DEFAULT_MINI_OPACITY = 0.85f
-        val SIDES = listOf("auto", "left", "right")
+        /** Session.selectSideMode values, in the order of MainActivity.SIDE_LABELS. */
+        val SIDES = MainActivity.SIDE_MODES.toList()
         val TAB_LABELS = listOf("对局", "外观", "位置", "录屏", "状态")
     }
 }

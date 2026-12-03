@@ -107,10 +107,13 @@ constexpr DurationNs coldScanInterval = 100 * Millisecond;
 // hintRadius bounds the window checked around a remembered peak, in pixels.
 constexpr int hintRadius = 2;
 
-// Catalog 是已加载的模板库。实现 engine::Gate、FightSupportGate 与 HUDStartGate。
+// Catalog 是已加载的模板库。实现 engine::Gate、FightSupportGate、HUDStartGate 与 IdentifiedStartGate。
 // Go 的 scorer / scoreAtHint / scoreHinted / scoreOne / matchIn / forEach 由 cpp-scene 在
 // scene.cpp 内自行声明（可加为私有成员）；forEach 用 nt::ParallelFor，hints 的读写按 Go hintMu 加锁。
-class Catalog final : public engine::Gate, public engine::FightSupportGate, public engine::HUDStartGate {
+class Catalog final : public engine::Gate,
+                      public engine::FightSupportGate,
+                      public engine::HUDStartGate,
+                      public engine::IdentifiedStartGate {
 public:
     // DecideAt implements engine.TimedGate.
     engine::GateDecision DecideAt(const RGBA* img, TimeNs at) override;
@@ -118,11 +121,14 @@ public:
     bool SupportsFight(const RGBA* img, const std::string& profile) override;
     // StartFight needs two independent current controls; Gated must also verify a complete legal HUD.
     engine::GateDecision StartFight(const RGBA* img, const std::string& profile) override;
+    // StartIdentifiedFight needs one; Gated asks only for a complete legal HUD that also names a ninja.
+    engine::GateDecision StartIdentifiedFight(const RGBA* img, const std::string& profile) override;
     // ScoreAll 返回每条模板的分数，不表决（诊断用，不读写 hint）。
     std::vector<Hit> ScoreAll(const RGBA* img);
     int TemplateCount() const { return static_cast<int>(templates.size()); }
 
     // --- 内部（与 Go 未导出字段/方法同名） ---
+    engine::GateDecision startFight(const RGBA* img, const std::string& profile, size_t controls);
     bool hasOther() const;
     std::pair<detect::ContentArea, bool> contentArea(const RGBA* img) const;
     const std::vector<preparedTemplate>& prepare(const detect::ContentArea& ca);

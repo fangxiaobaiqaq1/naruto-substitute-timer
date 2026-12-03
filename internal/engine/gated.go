@@ -45,6 +45,16 @@ type HUDStartGate interface {
 	StartFight(img *image.RGBA, profile string) GateDecision
 }
 
+// IdentifiedStartGate is the same entry with one current battle control, for a
+// HUD on which the inner engine also read a ninja (title or portrait). The
+// attack control is drawn per ninja, so many duels show one matching control
+// only; the ninja is the third independent piece of evidence in its place.
+// It accepts whatever StartFight accepts, with the same decision, so Gated asks
+// it instead of StartFight (one scan) for such a HUD, with the same complete rows.
+type IdentifiedStartGate interface {
+	StartIdentifiedFight(img *image.RGBA, profile string) GateDecision
+}
+
 // TimedGate receives the acquisition time so bounded rescans follow frame time
 // in recorded replay exactly as in live capture.
 type TimedGate interface {
@@ -254,13 +264,29 @@ func (g *Gated) AnalyzeAt(img *image.RGBA, at time.Time) Result {
 	}
 	if d.Kind == GateUncertain && d.SceneID == "" && g.lastFight.SceneID == "" && !res.Uncertain && hasCompleteHUD(res) {
 		if start, ok := g.Gate.(HUDStartGate); ok {
-			candidate := start.StartFight(img, res.LayoutProfile)
+			var candidate GateDecision
+			if named, ok := g.Gate.(IdentifiedStartGate); ok && (res.LeftNinja != "" || res.RightNinja != "") {
+				candidate = named.StartIdentifiedFight(img, res.LayoutProfile)
+			} else {
+				candidate = start.StartFight(img, res.LayoutProfile)
+			}
 			if candidate.Kind == GateFight && candidate.LayoutProfile == res.LayoutProfile {
 				d = candidate
 				if p, ok := g.Inner.(LayoutPreferrer); ok {
 					p.Prefer(d.LayoutProfile)
 				}
 			}
+		}
+	}
+	// Without a fight context, a layout binding is only as good as the HUD it reads now. The
+	// inner engine keeps its layout while one side still reads as a legal row, and a queue or
+	// loading page can supply that (a single bead-coloured pixel): it then held "camp" through
+	// the duel that followed, whose own row was complete the whole time, so a covered round
+	// label never reached StartFight above. Drop the binding; the next frame picks afresh.
+	// (An accepted fight, whatever its fields, is a context: only the cleared value is none.)
+	if d.Kind != GateFight && g.lastFight.SceneID == "" && g.lastFight.LayoutProfile == "" && !hasCompleteHUD(res) {
+		if p, ok := g.Inner.(LayoutPreferrer); ok {
+			p.Prefer("")
 		}
 	}
 	if res.Name == "" {

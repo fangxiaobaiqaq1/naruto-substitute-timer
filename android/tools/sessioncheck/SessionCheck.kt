@@ -170,7 +170,9 @@ fun main(args: Array<String>) {
             "set" -> for (tok in tokens.drop(1)) {
                 val (k, v) = pair(tok, '=')
                 when (k) {
-                    "side" -> settings!!.playerSide = v
+                    // The scenarios' (and Go's) "auto" is a side found by recognition; on
+                    // Android that is the 自动认边 switch, which is off by default.
+                    "side" -> settings!!.also { it.playerSide = v; it.autoSideRecognition = v == "auto" }
                     "names" -> settings!!.playerNames = v.split('|')
                     "ninja" -> settings!!.ninjaQuery = v
                     else -> error("unknown setting $k")
