@@ -394,6 +394,36 @@
       }
     },
     {
+      "id": "raw-attack-compact",
+      "anchor": "screen",
+      "file": "raw_attack_core.png",
+      "scene": "fight",
+      "continuationOnly": true,
+      "templateScale": 0.65,
+      "threshold": 0.85,
+      "roi": { "x": 0.8, "y": 0.7, "width": 0.2, "height": 0.3 }
+    },
+    {
+      "id": "raw-attack-small",
+      "anchor": "screen",
+      "file": "raw_attack_core.png",
+      "scene": "fight",
+      "continuationOnly": true,
+      "templateScale": 0.7,
+      "threshold": 0.85,
+      "roi": { "x": 0.8, "y": 0.7, "width": 0.2, "height": 0.3 }
+    },
+    {
+      "id": "raw-attack-medium",
+      "anchor": "screen",
+      "file": "raw_attack_core.png",
+      "scene": "fight",
+      "continuationOnly": true,
+      "templateScale": 0.75,
+      "threshold": 0.85,
+      "roi": { "x": 0.8, "y": 0.7, "width": 0.2, "height": 0.3 }
+    },
+    {
       "id": "duel-lobby-ninjutsu",
       "anchor": "left",
       "file": "duel_lobby_ninjutsu.png",

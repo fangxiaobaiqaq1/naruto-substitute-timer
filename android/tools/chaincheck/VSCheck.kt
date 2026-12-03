@@ -32,6 +32,7 @@ private class VSRun(mode: String = "auto", preMatch: Boolean = false) {
     val settings = Settings(Context()).apply {
         playerNames = listOf("白方小")
         playerSide = mode
+        autoSideRecognition = true // the footer is an option of 自动认边 (off by default)
         rememberSide = true
         preMatchSideRecognition = preMatch
     }
@@ -39,12 +40,13 @@ private class VSRun(mode: String = "auto", preMatch: Boolean = false) {
     private var sequence = 0L
     init {
         NativeCore.setPlayerNames(settings.playerNames)
-        NativeCore.nativeSetPreMatchSideRecognition(settings.preMatchSideRecognition)
+        NativeCore.nativeSetPreMatchSideRecognition(settings.preMatchSideActive)
         NativeCore.nativeSetTextRecognition(false) // keep battle OCR off throughout
         verify(NativeCore.nativeFinishAssets(), "pipeline init: ${NativeCore.lastError()}")
         settings.addListener { key ->
-            if (key == Settings.KEY_PRE_MATCH_SIDE_RECOGNITION)
-                NativeCore.nativeSetPreMatchSideRecognition(settings.preMatchSideRecognition)
+            // As TimerApp does.
+            if (key == Settings.KEY_PRE_MATCH_SIDE_RECOGNITION || key == Settings.KEY_AUTO_SIDE_RECOGNITION)
+                NativeCore.nativeSetPreMatchSideRecognition(settings.preMatchSideActive)
         }
     }
     fun feed(p: VSPixels, ms: Long, duplicate: Boolean, reused: Boolean): AnalysisResult {
@@ -88,10 +90,20 @@ private fun staticVS(p: VSPixels, label: String) {
     verify(run.session.overlayState(time(448)).eventText == "第 0 次", "Hold cannot create substitute events")
     // Defense in depth: even a valid result already delivered by JNI is refused
     // by a new Session with the option off; no synthetic AnalysisResult fields.
-    val offSettings = Settings(Context()).apply { playerNames = listOf("白方小") }
+    val offSettings = Settings(Context()).apply { playerNames = listOf("白方小"); autoSideRecognition = true }
     val off = Session(offSettings)
     off.onFrame(accepted)
     verify(off.side.isEmpty(), "Session rejects VS evidence while disabled")
+    // The footer option alone does nothing: it belongs to 自动认边, which is off by default.
+    val unsidedSettings = Settings(Context()).apply { playerNames = listOf("白方小"); preMatchSideRecognition = true }
+    verify(!unsidedSettings.autoSideRecognition && !unsidedSettings.preMatchSideActive, "the footer is only read for 自动认边")
+    val unsided = Session(unsidedSettings)
+    unsided.onFrame(accepted)
+    verify(unsided.side.isEmpty(), "Session ignores a recognised side while 自动认边 is off")
+    unsidedSettings.autoSideRecognition = true
+    verify(unsidedSettings.preMatchSideActive, "... and is read once it is on")
+    unsided.onFrame(accepted)
+    verify(unsided.side == "left", "the same evidence counts with 自动认边 on")
     run.session.lockSide("right")
     run.vs(p, 464, true, true, "left")
     verify(run.session.side == "right", "manual lock must win over fresh/cached OCR")
@@ -122,6 +134,7 @@ private fun staticVS(p: VSPixels, label: String) {
 private fun sourceRules(vs: AnalysisResult) {
     fun settings() = Settings(Context()).apply {
         playerNames = listOf("白方小")
+        autoSideRecognition = true
         preMatchSideRecognition = true
         playerSide = "right"
     }

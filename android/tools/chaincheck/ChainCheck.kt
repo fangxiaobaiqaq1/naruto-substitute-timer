@@ -111,12 +111,147 @@ private fun display(s: OverlayState, event: Int, primary: String) {
 }
 private data class Step(val frame: AnalysisResult, val overlay: OverlayState)
 
+// A fresh install: both sides are timed and nothing looks for 我方 (no name is needed, and the
+// card never waits on 待认边). Sides and single-clock display are opt-in.
+private fun androidDefaults(original: Pixels, before: Pixels, confirm: Pixels, lobby: Pixels) {
+    val run = Run("Android defaults: both sides, no side looked for", "defaults")
+    val settings = run.settings
+    val session = run.session
+    verify(settings.showBothSides && !settings.autoSideRecognition && settings.playerSide == "auto" &&
+        !settings.preMatchSideRecognition && !settings.preMatchSideActive, "fresh Settings defaults")
+    verify(!session.wantsTextRecognition(), "no account text is read by default")
+    run.state(0).let {
+        equal(it.primaryText, "待采集", "no lastFrame")
+        equal(it.tagText, Session.BOTH_SIDES_TEXT, "the header names the mode, nothing is pending")
+        equal(it.sideModeText, Session.BOTH_SIDES_TEXT, "the caption names the mode")
+        verify(it.bothShown && it.showBothSides && !it.mini, "full card, both columns")
+    }
+    val baseline = run.feed(before, 0, "patched L2 baseline")
+    fight(baseline.frame, 2, 4)
+    baseline.overlay.let {
+        equal(it.primaryText, Session.BOTH_SIDES_TEXT, "a readable fight without a side is not waiting for one")
+        equal(it.eventText, "左0次 / 右0次", "both sides counted")
+        verify(it.leftText == "—" && it.rightText == "—", "no clock yet")
+    }
+    fight(run.feed(original, 100, "first drop").frame, 1, 4)
+    val confirmed = run.feed(confirm, 200, "independent confirming pixels")
+    fight(confirmed.frame, 1, 4)
+    confirmed.overlay.let {
+        verify(it.leftText == "14.9" && it.rightText == "—", "the left clock runs with no side chosen: ${it.leftText}/${it.rightText}")
+        equal(it.eventText, "左1次 / 右0次", "the left substitute is counted")
+        equal(it.tagText, Session.BOTH_SIDES_TEXT, "still no side")
+    }
+    // The clock row refreshes every tenth although there is no opponent clock to follow.
+    verify(session.nextTickDelayNanos(at(250)) <= 110_000_000L, "both-sides clock ticks without a side")
+    // An account image (identity) may still report a side; nothing asked for one.
+    session.onFrame(confirmed.frame.copy(playerSide = "left", playerName = "", sequence = 999, capturedAtNanos = at(260)))
+    equal(session.side, "", "a recognised side is not used while 自动认边 is off")
+
+    // 换边: none -> left -> right -> none again (not 自动).
+    session.swapSide()
+    run.state(300).let {
+        equal(session.side, "left", "first 换边 picks left")
+        equal(it.sideModeText, "我方·左", "manual left")
+        verify(it.tagText.startsWith("对面·右") && it.bothShown, "a side is known, both columns stay by setting")
+        equal(it.eventText, "第 0 次", "the right side is the opponent")
+    }
+    session.swapSide()
+    equal(session.side, "right", "second 换边 picks right")
+    run.state(300).let { display(it, 1, "14.8"); verify(it.tagText.startsWith("对面·左"), "left is the opponent") }
+    session.swapSide()
+    verify(session.side.isEmpty() && settings.playerSide == "auto" && !settings.autoSideRecognition,
+        "third 换边 returns to no side, not to recognition")
+    equal(run.state(300).sideModeText, Session.BOTH_SIDES_TEXT, "back to both sides")
+
+    // 单边 without a side changes nothing on the card until a side exists.
+    session.setShowBothSides(false)
+    verify(run.state(300).bothShown && !run.state(300).showBothSides, "one clock asked for, no side: still both")
+    session.lockSide("right")
+    run.state(300).let { verify(!it.bothShown, "one clock once the side is known"); display(it, 1, "14.8") }
+
+    // 自动: looks for the side, shows both until it is found, and forgets it when switched off.
+    session.selectSideMode("auto")
+    verify(settings.autoSideRecognition && settings.playerSide == "auto" && session.side.isEmpty() &&
+        session.wantsTextRecognition(), "自动 turns recognition on")
+    run.state(300).let {
+        equal(it.sideModeText, "我方·自动·待认边", "looking for the side")
+        equal(it.tagText, "对面·待认边", "the opponent is pending")
+        verify(it.bothShown, "both clocks until the side is found")
+    }
+    session.onFrame(confirmed.frame.copy(playerSide = "right", playerName = "", sequence = 1000, capturedAtNanos = at(310)))
+    equal(session.side, "right", "a recognised side is used in 自动")
+    verify(!run.state(320).bothShown && !session.wantsTextRecognition(), "found: one clock, no more reading")
+    equal(run.state(320).sideModeText, "我方·自动·右", "automatic right")
+    session.selectSideMode("none")
+    verify(session.side.isEmpty() && !settings.autoSideRecognition && !session.wantsTextRecognition(),
+        "不认边 drops what recognition found at once")
+    equal(run.state(320).sideModeText, Session.BOTH_SIDES_TEXT, "不认边")
+    // Switched off from a settings screen (no Session call): the same.
+    session.selectSideMode("auto")
+    session.onFrame(confirmed.frame.copy(playerSide = "left", playerName = "", sequence = 1001, capturedAtNanos = at(330)))
+    equal(session.side, "left", "found again")
+    settings.autoSideRecognition = false
+    equal(session.side, "", "the switch alone drops the found side")
+    // A manual side is not recognition's business.
+    session.lockSide("left")
+    settings.autoSideRecognition = true
+    settings.autoSideRecognition = false
+    equal(session.side, "left", "a manual side survives the switch")
+    val idle = run.feed(lobby, 400, "lobby")
+    verify(!idle.frame.fighting && idle.frame.scene == "lobby", "lobby ends the fight view")
+}
+
+// The first start after an update keeps what a configured user had; only those the old
+// defaults could never serve (no name: 待认边 for ever) move to both sides.
+private fun upgradedSettings() {
+    println("\nCASE settings of an updated install")
+    fun stored(vararg values: Pair<String, Any>): Context = Context().also { context ->
+        val editor = context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+        for ((key, value) in values) when (value) {
+            is String -> editor.putString(key, value)
+            is Boolean -> editor.putBoolean(key, value)
+            else -> error("unsupported $value")
+        }
+        editor.apply()
+    }
+    fun check(what: String, context: Context, auto: Boolean, both: Boolean, side: String = "auto") {
+        val s = Settings(context)
+        verify(s.autoSideRecognition == auto && s.showBothSides == both && s.playerSide == side,
+            "$what: auto=${s.autoSideRecognition} both=${s.showBothSides} side=${s.playerSide}")
+        println("  $what -> 自动认边=${s.autoSideRecognition} 两边=${s.showBothSides} 我方=${s.playerSide}")
+    }
+    check("new install", Context(), auto = false, both = true)
+    check("used without a name (待认边)", stored(Settings.KEY_OVERLAY_ENABLED to true), auto = false, both = true)
+    check("name typed: automatic sides kept, one clock kept",
+        stored(Settings.KEY_PLAYER_NAMES to "白方小"), auto = true, both = false)
+    check("name typed, both sides chosen before",
+        stored(Settings.KEY_PLAYER_NAMES to "白方小", Settings.KEY_SHOW_BOTH to true), auto = true, both = true)
+    check("remembered manual side: one clock kept",
+        stored(Settings.KEY_PLAYER_SIDE to "left"), auto = false, both = false, side = "left")
+    check("manual side that is not remembered",
+        stored(Settings.KEY_PLAYER_SIDE to "left", Settings.KEY_REMEMBER_SIDE to false), auto = false, both = true, side = "left")
+    // Once only: typing a name later does not switch recognition on by itself.
+    val context = Context()
+    Settings(context).playerNames = listOf("白方小")
+    check("name typed after the update", context, auto = false, both = true)
+    // ... and an explicit choice is never revisited.
+    val chosen = stored(Settings.KEY_PLAYER_NAMES to "白方小")
+    Settings(chosen).let { it.autoSideRecognition = false; it.showBothSides = true }
+    check("choices made after the update", chosen, auto = false, both = true)
+}
+
+// mode "auto" = a side found by recognition (the 自动认边 switch); "defaults" = a fresh install's
+// Settings untouched (both sides, no side looked for), without the user layout of the other runs.
 private class Run(val label: String, mode: String = "right", private val quiet: Boolean = false) {
+    private val userLayout = mode != "defaults"
     val settings = Settings(Context()).apply {
-        playerSide = mode
-        rememberSide = true
-        showBothSides = false
-        overlayMode = "mini"
+        if (userLayout) {
+            playerSide = mode
+            autoSideRecognition = mode == "auto"
+            rememberSide = true
+            showBothSides = false
+            overlayMode = "mini"
+        }
         overlayX = 237
         overlayY = 91
     }
@@ -147,7 +282,9 @@ private class Run(val label: String, mode: String = "right", private val quiet: 
         val s = state(ms)
         equal(settings.overlayX, 237, "user X must survive")
         equal(settings.overlayY, 91, "user Y must survive")
-        verify(s.mini && !s.showBothSides, "retain user's mini / single-opponent mode")
+        if (userLayout) verify(s.mini && !s.showBothSides, "retain user's mini / single-opponent mode")
+        // One clock needs a side to single out; without one both are drawn, whatever the setting.
+        equal(s.bothShown, s.showBothSides || session.side.isEmpty(), "both columns exactly when set or unsided")
         if (trace) println(
             "  ${ms}ms $note seq=${f.sequence} fight=${f.fighting} hold=${f.hold} " +
                 "unc=${f.uncertain} err=${f.err} dup=${f.duplicate} reused=${f.reused} " +
@@ -329,15 +466,26 @@ private fun specialChecks(repo: String, path: String) {
         equal(step.overlay.rightText, "—", "$label must not start right clock")
         report("REJECT $label", listOf(step))
     }
-    for ((label, pixels) in listOf(
-        "real/reset hidden" to original.copy().fill(411, 4, 460, 58, FIXTURE_BG),
-        "real/substitute hidden" to original.copy().fill(688, 373, 797, 453, FIXTURE_BG),
-    )) {
-        reject(label, pixels) { f ->
-            beans(f, 4, 4, "camp")
-            identities(f, NinjaRules.SASUKE_XIAYIN)
-            leftGeometry(f, listOf(115, 128, 141, 154), 59)
-        }
+    // One control left, on a HUD that also names its ninjas: the identified entry
+    // (engine IdentifiedStartGate) starts the fight; the attack control is drawn per ninja,
+    // so many duels never show two. Each case again has a NEW native engine/Session.
+    val resetHidden = original.copy().fill(411, 4, 460, 58, FIXTURE_BG)
+    val substituteHidden = original.copy().fill(688, 373, 797, 453, FIXTURE_BG)
+    for ((label, pixels) in listOf("real/reset hidden" to resetHidden, "real/substitute hidden" to substituteHidden)) {
+        val step = Run(label, quiet = true).feed(pixels, 0, label)
+        fight(step.frame, 4, 4, "camp")
+        identities(step.frame, NinjaRules.SASUKE_XIAYIN)
+        leftGeometry(step.frame, listOf(115, 128, 141, 154), 59)
+        display(step.overlay, 0, "待替身")
+        equal(step.overlay.leftText, "—", "$label starts no left clock by itself")
+        equal(step.overlay.rightText, "—", "$label starts no right clock by itself")
+        report("ACCEPT one control + named HUD: $label", listOf(step))
+    }
+    // No control at all: the same named, complete HUD is not a fight.
+    reject("real/both controls hidden", resetHidden.copy().fill(688, 373, 797, 453, FIXTURE_BG)) { f ->
+        beans(f, 4, 4, "camp")
+        identities(f, NinjaRules.SASUKE_XIAYIN)
+        leftGeometry(f, listOf(115, 128, 141, 154), 59)
     }
 
     // Approximately aspect-preserving 1024x461 -> 1200x540 (rounding <0.1%).
@@ -471,10 +619,14 @@ fun main(args: Array<String>) {
     fight(raw.frame, 1, 4)
     equal(raw.frame.playerSide, "", "fixture has no automatic side evidence")
     equal(raw.overlay.primaryText, "待认边", "fight without identified player side")
+    verify(raw.overlay.bothShown && !raw.overlay.showBothSides, "an unknown side shows both clocks although one was asked for")
+    equal(raw.overlay.sideModeText, "我方·自动·待认边", "automatic mode still looking")
+    verify(status.session.wantsTextRecognition(), "automatic mode without a side reads the account text")
     status.session.selectSideMode("right")
     display(status.state(0), 0, "待替身")
     equal(status.state(0).sideModeText, "我方·右", "manual player mode")
     verify(status.state(0).tagText.startsWith("对面·左"), "opponent is the left side")
+    verify(!status.state(0).bothShown && !status.session.wantsTextRecognition(), "a manual side: one clock, no reading")
     val obscured = status.feed(occluded, 100, "two controls occluded, beans intact")
     beans(obscured.frame, 1, 4)
     verify(obscured.frame.hold && obscured.frame.uncertain && !obscured.frame.fighting, "controls occlusion must hold")
@@ -490,6 +642,9 @@ fun main(args: Array<String>) {
     verify(black.frame.hold && black.frame.uncertain && black.frame.err == null, "black frame is uncertain, not capture error")
     display(black.overlay, 0, "待识别")
     verify(black.overlay.infoText.contains("画面遮挡"), "preserve pre-existing blank scene label")
+
+    androidDefaults(original, before, confirm, lobby)
+    upgradedSettings()
 
     val normal = Run("100ms 2 -> 1 -> 1 and existing-clock precedence")
     equal(normal.session.pollIntervalMs(), 400, "production idle cadence setting")

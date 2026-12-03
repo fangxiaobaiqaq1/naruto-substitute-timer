@@ -137,6 +137,8 @@ object FrameLoop {
             // The time since the last run's last frame is an outage, not a capture interval (GE-02).
             // Lock order lifecycle -> Session.lock: Session never calls into FrameLoop.
             app.session.onCaptureStart()
+            // The native default is on; without 自动认边 not even the first frame reads text.
+            NativeCore.nativeSetTextRecognition(app.session.wantsTextRecognition())
             Thread({ analysisLoop(app, run) }, "nt-analysis-$run").start()
         }
     }

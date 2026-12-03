@@ -554,6 +554,20 @@ func (c *Catalog) SupportsFight(img *image.RGBA, profile string) bool {
 // in independent regions. Any accepted other-page or competing-profile marker
 // vetoes entry. Gated must verify both complete bean rows before calling this.
 func (c *Catalog) StartFight(img *image.RGBA, profile string) engine.GateDecision {
+	return c.startFight(img, profile, 2)
+}
+
+// StartIdentifiedFight is StartFight with one control instead of two, for a HUD
+// on which Gated also read a ninja (title or portrait): the attack control is
+// drawn per ninja (a blade instead of the fist), so a duel of such a ninja has
+// one matching control only, and under a covered round label it never started.
+// Thresholds, the minimum score and every veto are those of StartFight, and two
+// controls give the very decision StartFight gives.
+func (c *Catalog) StartIdentifiedFight(img *image.RGBA, profile string) engine.GateDecision {
+	return c.startFight(img, profile, 1)
+}
+
+func (c *Catalog) startFight(img *image.RGBA, profile string, controls int) engine.GateDecision {
 	blocked := engine.GateDecision{Kind: engine.GateUncertain}
 	if profile != "camp" && profile != "duel" {
 		return blocked
@@ -589,7 +603,7 @@ func (c *Catalog) StartFight(img *image.RGBA, profile string) engine.GateDecisio
 			confidence = min(confidence, hits[i].Value)
 		}
 	}
-	if len(regions) < 2 || confidence < c.cfg.MinFightScore {
+	if len(regions) < controls || confidence < c.cfg.MinFightScore {
 		return blocked
 	}
 	return engine.GateDecision{Kind: engine.GateFight, SceneID: id, Confidence: confidence, LayoutProfile: profile}

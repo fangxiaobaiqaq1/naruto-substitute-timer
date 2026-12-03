@@ -198,13 +198,29 @@ Result Gated::AnalyzeAt(const RGBA* img, TimeNs at) {
     if (d.Kind == GateUncertain && d.SceneID.empty() && lastFight_.SceneID.empty() &&
         !res.Uncertain && hasCompleteHUD(res)) {
         if (auto* start = dynamic_cast<HUDStartGate*>(Gate_.get())) {
-            GateDecision candidate = start->StartFight(img, res.LayoutProfile);
+            auto* named = !res.LeftNinja.empty() || !res.RightNinja.empty()
+                              ? dynamic_cast<IdentifiedStartGate*>(Gate_.get())
+                              : nullptr;
+            const GateDecision candidate = named != nullptr ? named->StartIdentifiedFight(img, res.LayoutProfile)
+                                                            : start->StartFight(img, res.LayoutProfile);
             if (candidate.Kind == GateFight && candidate.LayoutProfile == res.LayoutProfile) {
                 d = std::move(candidate);
                 if (auto* p = dynamic_cast<LayoutPreferrer*>(Inner.get())) {
                     p->Prefer(d.LayoutProfile);
                 }
             }
+        }
+    }
+    // Without a fight context, a layout binding is only as good as the HUD it reads now. The
+    // inner engine keeps its layout while one side still reads as a legal row, and a queue or
+    // loading page can supply that (a single bead-coloured pixel): it then held "camp" through
+    // the duel that followed, whose own row was complete the whole time, so a covered round
+    // label never reached StartFight above. Drop the binding; the next frame picks afresh.
+    // (An accepted fight, whatever its fields, is a context: only the cleared value is none.)
+    if (d.Kind != GateFight && lastFight_.SceneID.empty() && lastFight_.LayoutProfile.empty() &&
+        !hasCompleteHUD(res)) {
+        if (auto* p = dynamic_cast<LayoutPreferrer*>(Inner.get())) {
+            p->Prefer("");
         }
     }
     if (res.Name.empty()) {

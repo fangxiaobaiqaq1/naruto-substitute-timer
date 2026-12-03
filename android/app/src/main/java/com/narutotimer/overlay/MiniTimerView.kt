@@ -9,6 +9,13 @@ package com.narutotimer.overlay
 //        │          12.3             │         │   12.3    │
 //        │ 我方·自动·左 · 决·对局 豆2/3│         └──────────┘
 //        └───────────────────────────┘
+//  两边（默认；不知道我方在哪边时也是这样）：
+//        ┌───────────────────────────┐         ┌──────────┐
+//        │ 两边计时    左0次 / 右1次 │         │ 两边计时  │
+//        │     左     │     右       │         │ 左  │ 右  │
+//        │     —      │    12.3      │         │ —   │12.3 │
+//        │ 决 · 对局  豆 左4/右3     │         └──────────┘
+//        └───────────────────────────┘
 // Dragging moves the card at any time; tapping opens an action row below it.
 // The card can be stretched wider/taller than its content (text stays centred).
 
@@ -27,6 +34,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityNodeInfo
 import com.narutotimer.tracker.OverlayState
+import com.narutotimer.tracker.Session
 import com.narutotimer.tracker.TimerColors
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -163,12 +171,12 @@ class MiniTimerView(context: Context) : View(context) {
             a.altText == b.altText && a.altColor == b.altColor &&
             a.leftText == b.leftText && a.leftColor == b.leftColor &&
             a.rightText == b.rightText && a.rightColor == b.rightColor &&
-            a.infoText == b.infoText && a.showBothSides == b.showBothSides &&
+            a.infoText == b.infoText && a.showBothSides == b.showBothSides && a.bothShown == b.bothShown &&
             a.mini == b.mini && a.fontScale == b.fontScale &&
             a.cardWidth == b.cardWidth && a.cardHeight == b.cardHeight
 
     private fun structure(s: OverlayState): Any =
-        listOf(s.fontScale, s.cardWidth, s.cardHeight, s.mini, s.showBothSides, s.dual, controlsVisible, editing)
+        listOf(s.fontScale, s.cardWidth, s.cardHeight, s.mini, s.bothShown, s.showBothSides, s.dual, controlsVisible, editing)
 
     // ---- Metrics ----------------------------------------------------------
 
@@ -230,6 +238,10 @@ class MiniTimerView(context: Context) : View(context) {
 
     private fun caption(s: OverlayState): String = when {
         editing -> "拖动移动 · 点击完成"
+        // Both sides without a side to single out: the mini card has no other line for what
+        // the recognition is waiting for (the two columns only show clocks).
+        s.mini && s.sideModeText == Session.BOTH_SIDES_TEXT && s.primaryText != Session.BOTH_SIDES_TEXT &&
+            !isClock(s.primaryText) -> "两边 · ${s.primaryText}"
         else -> s.sideModeText.ifEmpty { "我方·自动·待认边" }
     }
 
@@ -239,7 +251,7 @@ class MiniTimerView(context: Context) : View(context) {
 
     /** Columns shown in the clock row: both sides or the Mizukage 15 s/10 s pair. */
     private fun columns(s: OverlayState): List<Triple<String, String, Int>>? = when {
-        s.showBothSides -> listOf(Triple("左", s.leftText, s.leftColor), Triple("右", s.rightText, s.rightColor))
+        s.bothShown -> listOf(Triple("左", s.leftText, s.leftColor), Triple("右", s.rightText, s.rightColor))
         s.dual -> listOf(Triple("15秒", s.primaryText, s.primaryColor), Triple("10秒", s.altText.ifEmpty { "—" }, s.altColor))
         else -> null
     }
@@ -326,8 +338,12 @@ class MiniTimerView(context: Context) : View(context) {
         layoutH = bodyH + controlsH
     }
 
-    private fun infoText(s: OverlayState): String =
-        if (s.infoText.isEmpty()) s.sideModeText else "${s.sideModeText} · ${s.infoText}"
+    /** The side mode, then the scene line; the mode is not repeated when the header already is it. */
+    private fun infoText(s: OverlayState): String = when {
+        s.infoText.isEmpty() -> s.sideModeText
+        s.sideModeText.isEmpty() || (!editing && s.sideModeText == s.tagText) -> s.infoText
+        else -> "${s.sideModeText} · ${s.infoText}"
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (state == null) {
@@ -345,7 +361,7 @@ class MiniTimerView(context: Context) : View(context) {
 
     private fun accentColor(s: OverlayState): Int = when {
         editing -> TimerColors.CLOCK_LIVE
-        s.showBothSides -> listOf(s.leftText to s.leftColor, s.rightText to s.rightColor)
+        s.bothShown -> listOf(s.leftText to s.leftColor, s.rightText to s.rightColor)
             .firstOrNull { isClock(it.first) && (it.second == TimerColors.CLOCK_ALERT || it.second == TimerColors.CLOCK_WARN) }?.second
             ?: if (isClock(s.leftText) || isClock(s.rightText)) TimerColors.CLOCK_LIVE else TimerColors.PANEL_BORDER
         isClock(s.primaryText) -> s.primaryColor
@@ -593,10 +609,16 @@ class MiniTimerView(context: Context) : View(context) {
 
     private fun updateAccessibilityDescription() {
         val s = state
+        // What the card draws: both columns, or the opponent's clock.
+        val clock = when {
+            s == null -> ""
+            s.bothShown -> "左 ${s.leftText}，右 ${s.rightText}"
+            else -> s.primaryText
+        }
         contentDescription = when {
             s == null -> "计时器悬浮窗"
-            controlsVisible -> "替身计时 ${s.primaryText}。操作：${buttonLabels.take(buttonCount).filterNotNull().joinToString("、")}"
-            else -> "替身计时 ${s.primaryText}，${s.sideModeText}。点击打开操作"
+            controlsVisible -> "替身计时 $clock。操作：${buttonLabels.take(buttonCount).filterNotNull().joinToString("、")}"
+            else -> "替身计时 $clock，${s.sideModeText}。点击打开操作"
         }
     }
 

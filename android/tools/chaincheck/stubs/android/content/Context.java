@@ -26,6 +26,7 @@ public class Context {
         public synchronized int getInt(String key, int fallback) {
             return (Integer) values.getOrDefault(key, fallback);
         }
+        public synchronized boolean contains(String key) { return values.containsKey(key); }
         public Editor edit() {
             return new Editor() {
                 private final Map<String, Object> pending = new HashMap<>();

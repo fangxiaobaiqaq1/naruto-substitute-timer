@@ -6,6 +6,7 @@ public interface SharedPreferences {
     boolean getBoolean(String key, boolean fallback);
     float getFloat(String key, float fallback);
     int getInt(String key, int fallback);
+    boolean contains(String key);
     Editor edit();
 
     interface Editor {

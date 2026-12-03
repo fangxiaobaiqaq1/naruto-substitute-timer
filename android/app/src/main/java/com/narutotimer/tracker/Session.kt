@@ -23,7 +23,10 @@ data class OverlayState(
     val rightText: String,
     val rightColor: Int,
     val infoText: String,
+    /** The 两边计时 setting (the card's 单边/两边 button shows the other choice). */
     val showBothSides: Boolean,
+    /** What the card draws: the setting, or both columns because no side is known to single out. */
+    val bothShown: Boolean,
     val mini: Boolean,
     val fontScale: Float,
     val opacity: Float,
@@ -122,6 +125,11 @@ class Session(
             if (key == Settings.KEY_PRE_MATCH_SIDE_RECOGNITION) synchronized(lock) {
                 if (clearDisabledVSSideLocked()) bump()
             }
+            // 自动认边 switched off anywhere: what it had found goes at once, a manual side stays.
+            if (key == Settings.KEY_AUTO_SIDE_RECOGNITION) synchronized(lock) {
+                if (!settings.autoSideRecognition) clearAutoSideLocked()
+                bump()
+            }
         }
     }
 
@@ -129,12 +137,12 @@ class Session(
     val side: String get() = synchronized(lock) { effectiveSideLocked() }
 
     /**
-     * Whether the native account-text reader (nt/hudtext.h) should run: only in the automatic
-     * side mode and only while 我方 is unknown. Once a side is known it stays until a non-fight,
+     * Whether the native account-text reader (nt/hudtext.h) should run: only with 自动认边 on, no
+     * manual side, and only while 我方 is unknown. Once a side is known it stays until a non-fight,
      * non-VS page (Go maybeAutoSide), so reading on would only cost CPU.
      */
     fun wantsTextRecognition(): Boolean = synchronized(lock) {
-        settings.playerSide == "auto" && effectiveSideLocked().isEmpty()
+        settings.autoSideRecognition && settings.playerSide == "auto" && effectiveSideLocked().isEmpty()
     }
 
     /** Go session.captureOnce (internal/ui/run.go), step for step. */
@@ -246,7 +254,7 @@ class Session(
     fun nextTickDelayNanos(nowNanos: Long): Long = synchronized(lock) {
         val values = ArrayList<Double>()
         opponentRemainingLocked(nowNanos)?.let { values += it }
-        if (settings.showBothSides) {
+        if (bothShownLocked()) {
             values += leftClock.latestRemaining(nowNanos)
             values += rightClock.latestRemaining(nowNanos)
         }
@@ -271,11 +279,14 @@ class Session(
         }
         val shownNinja = shownConfirmed.ifEmpty { candidate }
         val opponentSide = if (player == "left") "右" else if (player == "right") "左" else ""
+        // No side and none being looked for (自动认边 off): the card times both sides, which is
+        // a mode, not something still pending.
+        val unsided = player.isEmpty() && !settings.autoSideRecognition
         val tag = if (shownNinja.isNotEmpty() && opponentSide.isNotEmpty()) {
             "对面·$opponentSide · ${NinjaRules.shortLabel(shownNinja)}"
         } else if (opponentSide.isNotEmpty()) {
             "对面·$opponentSide"
-        } else "对面·待认边"
+        } else if (unsided) BOTH_SIDES_TEXT else "对面·待认边"
         // Go dualClockText: no 10 s clock while the opponent side is unknown.
         val opponentClock = opponentClockLocked()
         val dual = opponentClock != null && NinjaRules.dualCooldown(opponentNinja)
@@ -301,17 +312,17 @@ class Session(
             lastFrame == null -> "待采集"
             fHoldLocked() -> "待识别"
             !isFighting || lastFrame?.fighting != true -> "待机"
+            unsided -> BOTH_SIDES_TEXT
             player.isEmpty() -> "待认边"
             !sideObservable(currentBeads, opponentLeft) ||
                 sideBeads(currentBeads, opponentLeft).size != expectedSlotsLocked(opponentLeft) -> "待识别"
             else -> "待替身"
         }
-        val modeText = when (settings.playerSide) {
-            "left" -> "我方·左"
-            "right" -> "我方·右"
-            else -> effectiveSideLocked().let {
-                if (it == "left") "我方·自动·左" else if (it == "right") "我方·自动·右" else "我方·自动·待认边"
-            }
+        val modeText = when {
+            settings.playerSide == "left" -> "我方·左"
+            settings.playerSide == "right" -> "我方·右"
+            unsided -> BOTH_SIDES_TEXT
+            else -> if (player == "left") "我方·自动·左" else if (player == "right") "我方·自动·右" else "我方·自动·待认边"
         }
         OverlayState(
             revision, tag, if (shownConfirmed.isEmpty()) TimerColors.TAG_IDLE else TimerColors.TAG_MINE,
@@ -322,7 +333,8 @@ class Session(
                 isFighting -> "对局"
                 else -> "待机"
             }}  豆 左${visibleReady(currentBeads, true)}/右${visibleReady(currentBeads, false)}",
-            settings.showBothSides, settings.overlayMode == "mini", settings.fontScale,
+            settings.showBothSides, settings.showBothSides || player.isEmpty(),
+            settings.overlayMode == "mini", settings.fontScale,
             if (settings.overlayMode == "mini") settings.miniOpacity else settings.windowOpacity,
             settings.cardWidth, settings.cardHeight,
         )
@@ -334,6 +346,7 @@ class Session(
             when (effectiveSideLocked()) {
                 "left" -> lockSideLocked("right")
                 "right" -> {
+                    // Back to no manual side: automatic if that is on, else none (both sides).
                     settings.playerSide = "auto"
                     playerSideState = autoSide
                     bump()
@@ -347,13 +360,23 @@ class Session(
         synchronized(lock) { if (side == "left" || side == "right") lockSideLocked(side) }
     }
 
+    /**
+     * "left" / "right": that side is mine. "auto": no manual side, 自动认边 on. "none": no manual
+     * side and no recognition either (both sides are timed; Android's default).
+     */
     fun selectSideMode(mode: String) {
         synchronized(lock) {
             clearDisabledVSSideLocked()
             when (mode.lowercase()) {
                 "left", "左", "左边" -> lockSideLocked("left")
                 "right", "右", "右边" -> lockSideLocked("right")
+                "none", "off", "不认边" -> {
+                    settings.autoSideRecognition = false // The listener drops what recognition had found.
+                    settings.playerSide = "auto"
+                    playerSideState = ""
+                }
                 else -> {
+                    settings.autoSideRecognition = true
                     settings.playerSide = "auto"
                     playerSideState = autoSide
                 }
@@ -445,6 +468,15 @@ class Session(
         rightNinjaCandidate = f.rightNinjaCandidate
     }
 
+    /** 自动认边 is off: nothing it found may stay or come back; a manual side is not its business. */
+    private fun clearAutoSideLocked() {
+        autoSide = ""
+        autoSideFromVS = false
+        if (!manualSideLocked()) playerSideState = ""
+    }
+
+    private fun bothShownLocked(): Boolean = settings.showBothSides || effectiveSideLocked().isEmpty()
+
     /** Disabling VS revokes only that source's cached identity, never clocks/manual/battle identity. */
     private fun clearDisabledVSSideLocked(): Boolean {
         if (settings.preMatchSideRecognition || !autoSideFromVS) return false
@@ -457,6 +489,11 @@ class Session(
     /** Go maybeAutoSide. */
     private fun maybeAutoSideLocked(f: AnalysisResult) {
         if (f.err != null) return
+        // Off: account images (identity) may still report a side; it is not wanted.
+        if (!settings.autoSideRecognition) {
+            clearAutoSideLocked()
+            return
+        }
         // A VS result already in flight when the switch changed is not permission
         // to auto-select a side. This never resets clocks or changes the hold state.
         clearDisabledVSSideLocked()
@@ -757,6 +794,8 @@ class Session(
     }
 
     companion object {
+        /** Tag, caption and waiting word while both sides are timed without a side to single out. */
+        const val BOTH_SIDES_TEXT = "两边计时"
         private const val ROUND_OPENING_MARKER_GAP_NANOS = 250_000_000L
         /** Go nameDisplayTTL. */
         private const val NAME_DISPLAY_TTL_NANOS = 2_000_000_000L
