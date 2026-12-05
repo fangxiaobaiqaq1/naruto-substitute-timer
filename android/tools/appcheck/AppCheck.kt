@@ -51,6 +51,14 @@ private fun captureSize() {
     }
     check("landscape sizes identical to v0.25", landscapeSame)
     check("portrait start == landscape start", orientationFree)
+    // Android 14+ onCapturedContentResize: rotation keeps the landscape 1280-wide size (no-op),
+    // real aspect changes resize, and degenerate <= 0 sizes are ignored.
+    eq("resize portrait matches landscape", CaptureSize.forResize(1080, 2340), CaptureSize.landscape(2340, 1080))
+    eq("resize landscape capped at 1280", CaptureSize.forResize(2340, 1080), 1280 to 590)
+    eq("resize foldable unfold changes height", CaptureSize.forResize(2208, 1768), 1280 to 1024)
+    eq("resize 0x0 ignored", CaptureSize.forResize(0, 0), null)
+    eq("resize 1080x0 ignored", CaptureSize.forResize(1080, 0), null)
+    eq("resize negative ignored", CaptureSize.forResize(-1, 1080), null)
 }
 
 private fun tempDir(name: String): File = Files.createTempDirectory("appcheck-$name").toFile()

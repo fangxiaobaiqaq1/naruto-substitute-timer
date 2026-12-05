@@ -175,20 +175,25 @@ class ProjectionCaptureService : Service() {
         if (run != captureGeneration || stopping.get()) return
         val vd = display ?: return
         val h = handler ?: return
-        val w = newWidth.coerceAtLeast(1)
-        val hh = newHeight.coerceAtLeast(1)
+        val (w, hh) = CaptureSize.forResize(newWidth, newHeight) ?: return
         if (w == width && hh == height) return
         var nextReader: ImageReader? = null
+        var detached = false
         var resized = false
         try {
             val next = ImageReader.newInstance(w, hh, PixelFormat.RGBA_8888, MAX_IMAGES)
             nextReader = next
             val readerRun = readerGeneration + 1
             next.setOnImageAvailableListener({ source -> onImageAvailable(source, run, readerRun) }, h)
+            // Detach before resizing so Android 14+ ContentRecorder recomputes its mirror
+            // transform for the new surface size instead of reusing an earlier scale/offset.
+            vd.setSurface(null)
+            detached = true
             // Resize/rebind the existing display; never request another projection token.
             vd.resize(w, hh, densityDpi)
             resized = true
             vd.setSurface(next.surface)
+            detached = false
             // Images still queued in the old reader are drained (generation check) from now on.
             readerGeneration = readerRun
             val oldReader = reader
@@ -196,12 +201,13 @@ class ProjectionCaptureService : Service() {
             nextReader = null
             width = w
             height = hh
-            Log.i(TAG, "capture resized to ${w}x$hh")
+            Log.i(TAG, "capture resized to ${w}x$hh for content ${newWidth}x$newHeight")
             // Closing a reader closes its acquired images; never while a snapshot reads their planes.
             synchronized(FrameLoop.imageLock) { runCatching { oldReader?.close() } }
         } catch (e: RuntimeException) {
-            Log.w(TAG, "capture resize to ${w}x$hh failed; keeping ${width}x$height", e)
+            Log.w(TAG, "capture resize to ${w}x$hh (content ${newWidth}x$newHeight) failed; keeping ${width}x$height", e)
             if (resized) runCatching { vd.resize(width, height, densityDpi) }
+            if (detached) reader?.let { old -> runCatching { vd.setSurface(old.surface) } }
         } finally {
             nextReader?.let { runCatching { it.close() } }
         }

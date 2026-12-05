@@ -38,7 +38,7 @@ func bench(args []string) error {
 	withOCR := f.Bool("ocr", false, "also time name-ROI OCR with the cpu and directml execution providers")
 	ocrRuns := f.Int("ocr-runs", 10, "measured OCR reads per execution provider")
 	jsonOut := f.String("json", "", "optional NEW JSON result file")
-	interval := f.Int("interval", -1, "ms between capture starts; default max(80, ui.pollIntervalMs) like the app's fight poll, 0 = back to back")
+	interval := f.Int("interval", -1, "ms between capture starts; default max(16, ui.pollIntervalMs) like the app's fight poll, 0 = back to back")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -63,7 +63,7 @@ func bench(args []string) error {
 		return err
 	}
 	if *interval < 0 {
-		*interval = max(80, cfg.UI.PollIntervalMS)
+		*interval = max(16, cfg.UI.PollIntervalMS)
 	}
 	set := benchSettings{Analyzed: *analyze, IntervalMS: float64(*interval), BudgetMS: float64(frameBudget(cfg).Milliseconds())}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)

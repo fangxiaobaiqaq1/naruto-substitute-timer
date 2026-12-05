@@ -150,7 +150,7 @@ func (a *app) winH() int {
 
 func (a *app) pollMS(fighting bool) uint32 {
 	if fighting {
-		return uint32(max(80, a.cfg.UI.PollIntervalMS))
+		return uint32(max(16, a.cfg.UI.PollIntervalMS))
 	}
 	return uint32(max(200, a.cfg.UI.IdlePollIntervalMS))
 }
