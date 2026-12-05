@@ -162,6 +162,7 @@ func openBenchClient(cfg config.Config, method string) (capture.Client, error) {
 	// A single-entry chain keeps the 雷电 client from silently falling back to
 	// another method, so each row measures exactly one path.
 	c.PreferredMethods = []string{method}
+	c.Leidian.PreferWindow = false
 	return capture.OpenConfigured(context.Background(), method, c)
 }
 
@@ -325,6 +326,7 @@ func benchMethod(ctx context.Context, cfg config.Config, mode detect.ContentMode
 			continue
 		}
 		consecutive = 0
+		r.Source = client.Source()
 		hash := frame.Fingerprint(res.img, r.Source)
 		duplicate := havePrevious && hash == previous
 		previous, havePrevious = hash, true

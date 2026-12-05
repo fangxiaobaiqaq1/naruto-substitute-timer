@@ -15,7 +15,8 @@ func TestReplayObservationGapFollowsRecordedCadence(t *testing.T) {
 	}{
 		{"5 fps recording", 200 * time.Millisecond, 0, 1},
 		{"60 ms cadence, 120 ms blackout", 60 * time.Millisecond, 120 * time.Millisecond, 1},
-		{"60 ms cadence, 150 ms blackout", 60 * time.Millisecond, 150 * time.Millisecond, 0},
+		{"60 ms cadence, 500 ms blackout", 60 * time.Millisecond, 500 * time.Millisecond, 1}, // 560 <= 3x60+500
+		{"60 ms cadence, 650 ms blackout", 60 * time.Millisecond, 650 * time.Millisecond, 0}, // 710 > 680
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tracker := newReplayTracker(replayTestConfig(), 15*time.Second)

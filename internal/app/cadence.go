@@ -3,8 +3,13 @@ package app
 import "time"
 
 const (
-	minObservationGap = 150 * time.Millisecond
-	maxObservationGap = 8 * time.Second
+	// A substitute's own bean flash hides a few hundred milliseconds of the HUD
+	// (167-400 ms in recorded fights). The readable frames around it are up to
+	// a frame interval before and after it, so the flash is tolerated on top of
+	// the cadence term: as a bare floor (150 ms, then 500 ms) it dropped such
+	// substitutes at 30 fps and above, and at 175 ms intervals.
+	flashObservationGap = 500 * time.Millisecond
+	maxObservationGap   = 8 * time.Second
 )
 
 // ObservationCadence turns the real capture cadence into SideClock's
@@ -25,12 +30,16 @@ type ObservationCadence struct {
 	ema  time.Duration
 }
 
+// Interval is the smoothed interval between delivered frames: the capture
+// cadence the settings window reports. Zero before the second frame.
+func (c *ObservationCadence) Interval() time.Duration { return c.ema }
+
 // Next returns the gap for the frame captured at `at`, then folds the frame's
 // interval into the cadence. The gap comes from the cadence BEFORE this frame,
 // so a long interval cannot widen its own tolerance: it is 3x the smoothed
-// cadence (at least 3x poll and 150 ms, at most 8 s).
+// cadence plus 500 ms for a substitute's flash (at least 3x poll, at most 8 s).
 func (c *ObservationCadence) Next(at time.Time, poll time.Duration) time.Duration {
-	gap := min(max(3*poll, 3*c.ema, minObservationGap), maxObservationGap)
+	gap := min(max(3*poll, 3*c.ema+flashObservationGap), maxObservationGap)
 	if at.IsZero() {
 		c.last = time.Time{}
 		return gap

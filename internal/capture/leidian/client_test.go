@@ -3,9 +3,36 @@
 package leidian
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestCaptureSourceChangesAfterWindowFallsBackToRaw(t *testing.T) {
+	raw, _ := pipeScreencap(t, []string{"OKAY", "OKAY"}, rawPayload(8, 4, 1, true, testRGBA(8, 4, 255).Pix))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	client := &Client{
+		ctx:              ctx,
+		cancel:           cancel,
+		serial:           raw.Serial,
+		methods:          []string{MethodWindow, MethodADBRaw},
+		lastMethod:       MethodWindow,
+		windowRetryAfter: time.Now().Add(time.Minute),
+		raw:              raw,
+		rawCalibrated:    true,
+	}
+	if got := client.Source(); got != "雷电窗口 · 127.0.0.1:5555 · 实例 0" {
+		t.Fatalf("window source = %q", got)
+	}
+	if _, err := client.Capture(); err != nil {
+		t.Fatal(err)
+	}
+	if got := client.Source(); got != "雷电 ADB · 127.0.0.1:5555 · 实例 0" {
+		t.Fatalf("fallback source = %q", got)
+	}
+}
 
 func TestParseList2KeepsIndexAndRuntimeEvidence(t *testing.T) {
 	items, err := parseList2([]byte("0,主号,1,0,0,1234,5678,1920,1080,280\n1,训练,0,0,0,-1,-1,1280,720,240\n"), `E:\\leidian\\LDPlayer14`)

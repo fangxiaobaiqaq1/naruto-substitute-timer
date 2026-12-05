@@ -1,8 +1,7 @@
 //go:build windows && amd64
 
-// Package leidian connects to LDPlayer/雷电 instances through the emulator's
-// supported command-line manager and ADB. It intentionally does not depend on
-// a private screenshot DLL: instance control is ldconsole, pixels are ADB.
+// Package leidian selects LDPlayer/雷电 instances through ldconsole and
+// captures their frames from the render window or over ADB.
 package leidian
 
 import (
@@ -29,7 +28,8 @@ type Client struct {
 	serial string
 	adb    string
 
-	methods []string
+	methods    []string
+	lastMethod string // Last successful frame, protected by mu.
 	// needsReconnect is set after a failed frame; the next Capture re-runs
 	// adb connect once instead of on every frame.
 	needsReconnect bool
@@ -44,9 +44,10 @@ type Client struct {
 }
 
 const (
-	windowMaxFailures = 3
-	windowBackoff     = 10 * time.Second
-	list2Interval     = 10 * time.Second
+	windowMaxFailures    = 3
+	windowBackoff        = 10 * time.Second
+	windowFallbackBudget = 200 * time.Millisecond
+	list2Interval        = 10 * time.Second
 )
 
 func defaultTimeout(value time.Duration) time.Duration {
@@ -151,6 +152,14 @@ func Open(o Options) (*Client, error) {
 			return nil, err
 		}
 	}
+	// OpenAuto and the probe already have a list2 row. A manually selected
+	// instance has only its index. Resolve it once during setup so a slow
+	// ldconsole startup doesn't rule out fast window captures on every retry.
+	if client.methods[0] == MethodWindow && resolved.windowPID <= 0 {
+		setup, stop := context.WithTimeout(ctx, min(defaultTimeout(resolved.CommandTimeout), 2*time.Second))
+		client.hwnd, _ = client.resolveRenderWindow(setup)
+		stop()
+	}
 	return client, nil
 }
 
@@ -209,14 +218,14 @@ func (c *Client) Capture() (*image.RGBA, error) {
 		c.needsReconnect = false
 	}
 	var errs []error
-	for _, method := range c.methods {
+	for i, method := range c.methods {
 		var (
 			img *image.RGBA
 			err error
 		)
 		switch method {
 		case MethodWindow:
-			img, err = c.captureWindow()
+			img, err = c.captureWindow(i+1 < len(c.methods))
 		case MethodADBRaw:
 			if c.raw == nil || !c.raw.Enabled() {
 				continue
@@ -228,6 +237,7 @@ func (c *Client) Capture() (*image.RGBA, error) {
 			continue
 		}
 		if err == nil {
+			c.lastMethod = method
 			return img, nil
 		}
 		errs = append(errs, fmt.Errorf("%s: %w", method, err))
@@ -273,24 +283,28 @@ func (c *Client) captureRaw() (*image.RGBA, error) {
 // captureWindow PrintWindows the LDPlayer render window. Blank, busy or
 // failed frames return an error so the chain falls back to ADB; after
 // repeated failures the mode backs off and the HWND is re-resolved.
-func (c *Client) captureWindow() (*image.RGBA, error) {
+func (c *Client) captureWindow(hasFallback bool) (*image.RGBA, error) {
 	if time.Now().Before(c.windowRetryAfter) {
 		return nil, errors.New("窗口采集退避中")
 	}
-	if c.hwnd == 0 || !win.IsWindow(c.hwnd) {
-		c.hwnd = 0
-		hwnd, err := c.resolveRenderWindow()
-		if err != nil {
-			c.windowFailed()
-			return nil, err
-		}
-		c.hwnd = hwnd
+	timeout := c.captureTimeout()
+	if hasFallback {
+		timeout = min(windowFallbackBudget, timeout/4)
 	}
-	img, err := win.CaptureClient(c.hwnd)
+	ctx, cancel := context.WithTimeout(c.ctx, timeout)
+	defer cancel()
+	hwnd, err := c.resolveRenderWindow(ctx)
 	if err != nil {
-		if !win.IsWindow(c.hwnd) {
-			c.hwnd = 0
-		}
+		c.hwnd = 0
+		c.windowFailed()
+		return nil, err
+	}
+	c.hwnd = hwnd
+	top, pid := c.opts.TopHWND, c.opts.windowPID
+	img, err := captureWindowWithin(ctx, windowCaptureSlot, func() (*image.RGBA, error) {
+		return win.CaptureLeidianClient(hwnd, top, pid)
+	})
+	if err != nil {
 		c.windowFailed()
 		return nil, err
 	}
@@ -307,30 +321,28 @@ func (c *Client) windowFailed() {
 	}
 }
 
-func (c *Client) resolveRenderWindow() (uintptr, error) {
-	hwnd, err := win.FindLeidianRender(c.opts.TopHWND, c.opts.BindHWND)
-	if err == nil {
-		return hwnd, nil
-	}
-	if c.opts.ConsolePath == "" || time.Since(c.lastList2) < list2Interval {
-		return 0, err
+func (c *Client) resolveRenderWindow(ctx context.Context) (uintptr, error) {
+	hwnd, err := win.FindLeidianRender(c.opts.TopHWND, c.opts.BindHWND, c.hwnd, c.opts.windowPID)
+	if err == nil || errors.Is(err, win.ErrLeidianWindowUnavailable) || c.opts.ConsolePath == "" || time.Since(c.lastList2) < list2Interval {
+		return hwnd, err
 	}
 	c.lastList2 = time.Now()
-	data, listErr := runCommand(c.ctx, c.opts.CommandTimeout, c.opts.ConsolePath, "list2")
+	// During capture, ctx reserves time for the remaining fallback methods.
+	data, listErr := runCommand(ctx, c.opts.CommandTimeout, c.opts.ConsolePath, "list2")
 	if listErr != nil {
-		return 0, err
+		return 0, listErr
 	}
 	items, listErr := parseList2(data, c.opts.InstallDir)
 	if listErr != nil {
-		return 0, err
+		return 0, listErr
 	}
 	for _, item := range items {
 		if item.Index == c.opts.Index {
-			c.opts.TopHWND, c.opts.BindHWND = item.TopHWND, item.BindHWND
-			return win.FindLeidianRender(item.TopHWND, item.BindHWND)
+			c.opts.TopHWND, c.opts.BindHWND, c.opts.windowPID = item.TopHWND, item.BindHWND, item.PID
+			return win.FindLeidianRender(item.TopHWND, item.BindHWND, 0, item.PID)
 		}
 	}
-	return 0, err
+	return 0, fmt.Errorf("list2 未找到雷电实例 %d", c.opts.Index)
 }
 
 func (c *Client) Close() error {
@@ -344,7 +356,16 @@ func (c *Client) Close() error {
 }
 
 func (c *Client) Source() string {
-	return fmt.Sprintf("雷电 ADB · %s · 实例 %d", c.serial, c.opts.Index)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	source := "雷电"
+	switch c.lastMethod {
+	case MethodWindow:
+		source = "雷电窗口"
+	case MethodADB, MethodADBRaw:
+		source = "雷电 ADB"
+	}
+	return fmt.Sprintf("%s · %s · 实例 %d", source, c.serial, c.opts.Index)
 }
 
 func (c *Client) Serial() string { return c.serial }
@@ -390,6 +411,7 @@ func OpenAuto(o Options) (*Client, error) {
 		candidate.Connect = true
 		candidate.TopHWND = item.TopHWND
 		candidate.BindHWND = item.BindHWND
+		candidate.windowPID = item.PID
 		client, openErr := Open(candidate)
 		if openErr != nil {
 			failures = append(failures, fmt.Errorf("实例 %d: %w", item.Index, openErr))
@@ -451,7 +473,9 @@ func ProbeContext(ctx context.Context, options Options) (result ProbeResult) {
 	}
 	result.Instance = selected
 	probeStep(&result, "instances", started, selected.Label(), nil)
-	client, err := Open(Options{InstallDir: resolved.InstallDir, ConsolePath: resolved.ConsolePath, ADBPath: resolved.ADBPath, Index: resolved.Index, Serial: resolved.Serial, Package: resolved.Package, Connect: true, CommandTimeout: resolved.CommandTimeout, CaptureTimeout: resolved.CaptureTimeout, Methods: resolved.Methods, ADBServerPort: resolved.ADBServerPort, TopHWND: selected.TopHWND, BindHWND: selected.BindHWND})
+	resolved.Connect = true
+	resolved.TopHWND, resolved.BindHWND, resolved.windowPID = selected.TopHWND, selected.BindHWND, selected.PID
+	client, err := Open(resolved)
 	if err != nil {
 		probeStep(&result, "connect", time.Now(), "", err)
 		return result
@@ -465,8 +489,9 @@ func ProbeContext(ctx context.Context, options Options) (result ProbeResult) {
 		return result
 	}
 	result.Width, result.Height = img.Bounds().Dx(), img.Bounds().Dy()
+	result.Source = client.Source()
 	result.ImageAvailable = true
-	probeStep(&result, "screencap", started, fmt.Sprintf("%d x %d", result.Width, result.Height), nil)
+	probeStep(&result, "screencap", started, fmt.Sprintf("%d x %d · %s", result.Width, result.Height, result.Source), nil)
 	return result
 }
 

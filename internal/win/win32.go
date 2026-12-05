@@ -13,6 +13,7 @@ var (
 
 	procEnumWindows                   = user32.NewProc("EnumWindows")
 	procEnumChildWindows              = user32.NewProc("EnumChildWindows")
+	procGetAncestor                   = user32.NewProc("GetAncestor")
 	procIsWindowVisible               = user32.NewProc("IsWindowVisible")
 	procIsWindow                      = user32.NewProc("IsWindow")
 	procGetWindowTextW                = user32.NewProc("GetWindowTextW")

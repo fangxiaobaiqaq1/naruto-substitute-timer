@@ -83,6 +83,8 @@ class OverlaySettingsView(
     private val calibText = Ui.note(context, "")
     private val projection = CheckBox(context)
     private val debug = CheckBox(context)
+    private val pollInterval = EditText(context)
+    private val pollIntervalUnit = Ui.text(context, MainActivity.INTERVAL_UNIT, 13f, Ui.TEXT_2)
     private val projectionState = Ui.text(context, "", 13f, Ui.TEXT_2)
 
     init {
@@ -119,6 +121,10 @@ class OverlaySettingsView(
             setBar(heightBar, settings.cardHeight, 1f, Settings.CARD_STRETCH_STEP)
             projection.isChecked = settings.preferProjection
             debug.isChecked = settings.debug
+            if ((!initialized || key == Settings.KEY_POLL_INTERVAL) && !pollInterval.hasFocus()) {
+                pollInterval.setText(settings.pollIntervalMs.toString())
+                MainActivity.showIntervalValidity(pollIntervalUnit, true)
+            }
             updateLabels()
         } finally {
             syncing = false
@@ -321,6 +327,25 @@ class OverlaySettingsView(
         debug.text = "输出调试日志"
         debug.setOnCheckedChangeListener { _, checked -> if (!syncing) settings.debug = checked }
         Ui.add(p, debug, 0f)
+        val intervalRow = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+        intervalRow.addView(Ui.text(context, "对局截图间隔", 14f, Ui.TEXT))
+        pollInterval.inputType = InputType.TYPE_CLASS_NUMBER
+        pollInterval.isSingleLine = true
+        pollInterval.minEms = 3
+        pollInterval.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (syncing) return
+                val v = Settings.parsePollInterval(s?.toString().orEmpty())
+                MainActivity.showIntervalValidity(pollIntervalUnit, v != null)
+                if (v != null && v != settings.pollIntervalMs) settings.pollIntervalMs = v
+            }
+        })
+        intervalRow.addView(pollInterval, LayoutParams(dp(88f), WRAP).apply { marginStart = dp(8f) })
+        intervalRow.addView(pollIntervalUnit)
+        Ui.add(p, intervalRow, 6f)
+        Ui.add(p, Ui.note(context, MainActivity.INTERVAL_NOTE), 2f)
         Ui.add(p, Ui.note(context, "录屏约 60 帧/秒，需在系统对话框确认；关闭后自动改用无障碍截屏（约 3 帧/秒）。"), 6f)
         return p
     }

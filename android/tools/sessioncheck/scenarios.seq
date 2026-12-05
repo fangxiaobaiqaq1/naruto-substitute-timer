@@ -163,13 +163,22 @@ report
 # ---- Go T1 follow-up: GE-02 observation cadence, GE-09 method of image-less frames ----
 # GE-02 (app.ObservationCadence): every frame with a capture time is a cadence sample (holds and
 # duplicates included), a failed capture breaks the chain, and a frame's gap is 3x the cadence
-# measured BEFORE it (floor 150 ms / 3x poll, ceiling 8 s).
+# measured BEFORE it plus 500 ms for a substitute's flash (at least 3x poll, ceiling 8 s).
+# Occlusions below are 850 ms, past 3x50+500 = 650 ms, so they exercise the resync; a shorter one
+# is the substitute's own flash.
 
-== GE-02 an occlusion longer than 3x the cadence resyncs the baseline
+== GE-02 an occlusion longer than the gap resyncs the baseline
 set side=left
 f x6 beads=4/4
-f x6 hold=1 beads=unknown
+f x16 hold=1 beads=unknown
 f x3 beads=4/3
+report
+
+== substitute flash: a 200 ms unreadable flash at a 33 ms cadence keeps the drop, dated from the flash
+set side=left
+f x30 +33 beads=4/4
+f x6 +33 hold=1 beads=unknown
+f x3 +33 beads=4/3
 report
 
 == GE-02 an earlier cut-in does not widen the tolerance for a later occlusion
@@ -177,14 +186,14 @@ set side=left
 f x6 beads=4/4
 f x50 hold=1 beads=unknown
 f x6 beads=4/4
-f x12 hold=1 beads=unknown
+f x16 hold=1 beads=unknown
 f x3 beads=4/3
 report
 
 == GE-02 the same occlusion without an earlier cut-in also resyncs
 set side=left
 f x12 beads=4/4
-f x12 hold=1 beads=unknown
+f x16 hold=1 beads=unknown
 f x3 beads=4/3
 report
 
@@ -193,7 +202,7 @@ set side=left
 f x6 beads=4/4
 f fail=lost +2000
 f x6 beads=4/4
-f x6 hold=1 beads=unknown
+f x16 hold=1 beads=unknown
 f x3 beads=4/3
 report
 
@@ -203,15 +212,15 @@ f x6 beads=4/4
 wait 2000
 restart
 f x6 beads=4/4
-f x6 hold=1 beads=unknown
+f x16 hold=1 beads=unknown
 f x3 beads=4/3
 report
 
 == GE-02 non-fight and hold frames all count toward the cadence
 set side=left
-f x5 fight=0 scene= profile= beads=none +400
+f x5 fight=0 scene= profile= beads=none +1000
 f x4 beads=4/4
-f x5 hold=1 beads=unknown
+f x16 hold=1 beads=unknown
 f x3 beads=4/3
 report
 
@@ -227,7 +236,7 @@ report
 set side=left
 f x6 beads=4/4
 f beads=4/4 ts=-400
-f x2 hold=1 beads=unknown
+f x16 hold=1 beads=unknown
 f x3 beads=4/3
 report
 

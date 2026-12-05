@@ -14,7 +14,8 @@ package com.narutotimer.tracker
 /**
  * SideClock 跟踪一侧替身冷却。
  * 掉 1 颗豆 = 放替身；一次掉光（4 或 6）= 大招，不计时。
- * 开钟时刻 = 第一次看到掉豆的那一帧 CapturedAt。
+ * 开钟时刻 = 第一帧不再显示原豆数的 CapturedAt：通常就是第一次看到掉豆的那一帧；
+ * 掉豆前那几帧看不清（豆被用掉时自己的闪光就会遮住几帧）时，是看不清的第一帧。
  * 剩余 = cd − (now − CapturedAt)。确认只用来判定“是不是真掉豆”，不加进剩余。
  *
  * 非线程安全：由 Session 在自己的锁内调用。
@@ -34,6 +35,12 @@ class SideClock {
     private var inheritedReturn = false
     private var lastEventAt = 0L
     private var lastEventEnd = 0L
+    /**
+     * The first frame after validAt that no longer showed the count: the start of an unreadable
+     * stretch, or a pending drop's first sighting when the stretch interrupted it. 0L while the
+     * last frame was readable (Go gapFrom).
+     */
+    private var gapFrom = 0L
 
     /** Confirmed events in this match; independent of active timers. */
     private var eventCount = 0L
@@ -57,6 +64,8 @@ class SideClock {
             return
         }
         observedAt = capturedAt
+        val gapStart = gapFrom
+        gapFrom = 0L
         if (maxGap > 0 && validAt != 0L && capturedAt - validAt > maxGap) {
             hasPrev = false
             clearPending()
@@ -94,6 +103,14 @@ class SideClock {
         if (pendingHits == 0 || pendingReady != ready) {
             pendingReady = ready
             pendingAt = capturedAt
+            // The bean being used flashes, so a substitute's own frames are often unreadable: a
+            // drop first seen right after such a stretch (within maxGap, else the baseline was
+            // resynchronized above) dates from its start. That is never later than the drop
+            // became visible, the safe side for a timer that says when the opponent can
+            // substitute again.
+            if (ready < lastReady && gapStart != 0L) {
+                pendingAt = gapStart
+            }
             pendingHits = 1
             pendingRecovery = 0L
             if (ready == lastReady + 1 && !inheritedReturn) {
@@ -147,6 +164,7 @@ class SideClock {
             return false
         }
         validAt = 0L
+        gapFrom = 0L
         clearPending()
         inheritedReturn = hasPrev
         return true
@@ -160,6 +178,14 @@ class SideClock {
         var capturedAt = capturedAtNanos
         if (capturedAt == 0L) {
             capturedAt = System.nanoTime()
+        }
+        // Remember where the count stopped being visible (see gapFrom). A pending drop was seen
+        // earlier still; its votes go, its first sighting does not.
+        if (gapFrom == 0L && hasPrev && validAt != 0L && capturedAt > validAt) {
+            gapFrom = capturedAt
+            if (pendingHits > 0 && pendingReady < lastReady && pendingAt < capturedAt) {
+                gapFrom = pendingAt
+            }
         }
         if (observedAt == 0L || capturedAt > observedAt) {
             observedAt = capturedAt
@@ -178,6 +204,7 @@ class SideClock {
         if (ready != expected || (maxGap > 0 && atNanos - validAt > maxGap)) return false
         observedAt = atNanos
         validAt = atNanos
+        gapFrom = 0L
         return true
     }
 
@@ -324,6 +351,7 @@ class SideClock {
         validAt = 0L
         lastEventEnd = 0L
         eventCount = 0L
+        gapFrom = 0L
         clearPending()
     }
 
@@ -342,6 +370,7 @@ class SideClock {
         observedAt = 0L
         validAt = 0L
         lastEventEnd = 0L
+        gapFrom = 0L
         clearPending()
     }
 
@@ -354,6 +383,7 @@ class SideClock {
         inheritedReturn = false
         hasPrev = false
         validAt = 0L
+        gapFrom = 0L
         clearPending()
     }
 
@@ -362,6 +392,7 @@ class SideClock {
         inheritedReturn = false
         lastReady = ready
         hasPrev = true
+        gapFrom = 0L
         clearPending()
     }
 

@@ -688,7 +688,9 @@ fun main(args: Array<String>) {
     val firstReturn = interrupted.feed(original, 200, "first readable return is NOT confirmation")
     fight(firstReturn.frame, 1, 4)
     display(firstReturn.overlay, 0, "待替身")
-    display(interrupted.feed(confirm, 300, "second readable return").overlay, 1, "14.9")
+    // The hold restarted the votes, not the timing: the clock dates from the drop's first
+    // sighting at 100 ms, the first frame without the old count (15 - .2 = 14.8).
+    display(interrupted.feed(confirm, 300, "second readable return").overlay, 1, "14.8")
 
     // Our player is RIGHT: a right-only drop may appear in diagnostic rightText,
     // but must NEVER start the single-opponent primary/event display for the LEFT.
@@ -707,15 +709,22 @@ fun main(args: Array<String>) {
     verify(ownDrop.overlay.tagText.startsWith("对面·左"), "primary still monitors left")
 
     // GE-02 (Go app.ObservationCadence, Session.kt): a frame's observation gap is 3x the cadence
-    // measured BEFORE it. A session's first interval has no cadence yet and meets the 150 ms floor,
-    // so a drop inside the very first 333 ms interval resyncs the baseline (Go captureOnce agrees,
-    // android/tools/sessioncheck). Once one interval is known, a slow cadence still confirms drops.
+    // measured BEFORE it, never below 500 ms (a substitute's own bean flash hides a few hundred
+    // milliseconds). A session's first interval has no cadence yet and meets that floor, so a drop
+    // inside the very first 333 ms interval (accessibility screenshots) is kept; a first interval
+    // past the floor still resyncs (Go captureOnce agrees, android/tools/sessioncheck).
     val first = Run("333ms acquisition cadence, first interval of a session (GE-02 floor)")
     fight(first.feed(before, 0, "baseline").frame, 2, 4)
     fight(first.feed(original, 333, "drop in the first interval").frame, 1, 4)
     val firstConfirm = first.feed(confirm, 666, "same count again")
     fight(firstConfirm.frame, 1, 4)
-    display(firstConfirm.overlay, 0, "待替身")
+    display(firstConfirm.overlay, 1, "14.6") // dated from 333 ms: 15 - .333 = 14.667
+    val late = Run("600ms first interval of a session (past the GE-02 floor)")
+    fight(late.feed(before, 0, "baseline").frame, 2, 4)
+    fight(late.feed(original, 600, "drop after the first interval").frame, 1, 4)
+    val lateConfirm = late.feed(confirm, 900, "same count again")
+    fight(lateConfirm.frame, 1, 4)
+    display(lateConfirm.overlay, 0, "待替身")
 
     val slow = Run("333ms acquisition cadence (no FrameLoop/OS scheduling claim)")
     fight(slow.feed(before, 0, "baseline").frame, 2, 4)

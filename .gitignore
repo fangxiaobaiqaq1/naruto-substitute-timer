@@ -34,3 +34,6 @@
 *.apk
 *.so
 *.dex
+
+# 视频中间文件
+/video/out/

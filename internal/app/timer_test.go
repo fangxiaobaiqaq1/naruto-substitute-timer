@@ -163,9 +163,11 @@ func TestSideClockUnknownBreaksConfirmation(t *testing.T) {
 		t.Fatal("confirmation must restart after the unknown frame")
 	}
 	c.Observe(3, true, now.Add(64*time.Millisecond), 15*time.Second, 2)
+	// The unknown frame restarted the votes, not the timing: the clock dates
+	// from the drop's first sighting, the first frame without the old count.
 	got := c.Remaining(now.Add(64 * time.Millisecond))
-	if len(got) != 1 || math.Abs(got[0]-14.984) > 0.0001 {
-		t.Fatalf("timer must start at the first fresh drop after unknown, got %v", got)
+	if len(got) != 1 || math.Abs(got[0]-14.952) > 0.0001 {
+		t.Fatalf("timer must start at the drop's first sighting, got %v", got)
 	}
 }
 
@@ -270,5 +272,82 @@ func TestSideClockDiagnosticEventSerialSurvivesReset(t *testing.T) {
 			t.Fatalf("event = %s / %d", at, serial)
 		}
 		c.Reset()
+	}
+}
+
+// A substitute's own bean flash hides the side for a few frames. The drop that
+// shows after such a stretch is counted when the stretch fits the observation
+// gap, and dates from the stretch's first frame (the first frame without the
+// old count); a longer stretch still resynchronizes without an event.
+func TestSideClockDropAfterShortUnreadableStretch(t *testing.T) {
+	const cd = 15 * time.Second
+	step := 33 * time.Millisecond
+	for _, tc := range []struct {
+		name    string
+		stretch time.Duration
+		events  uint64
+	}{
+		{"flash shorter than the gap", 200 * time.Millisecond, 1},
+		{"flash at the old 150 ms floor", 167 * time.Millisecond, 1},
+		{"occlusion past the gap", 700 * time.Millisecond, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var c SideClock
+			c.SetObservationGap(500 * time.Millisecond)
+			base := time.Unix(1_700_000_000, 0)
+			at := base
+			for i := 0; i < 10; i++ {
+				c.Observe(4, true, at, cd, 2)
+				at = at.Add(step)
+			}
+			flash := at
+			for end := at.Add(tc.stretch); at.Before(end); at = at.Add(step) {
+				c.InvalidateObservation(at)
+			}
+			for i := 0; i < 3; i++ {
+				c.Observe(3, true, at, cd, 2)
+				at = at.Add(step)
+			}
+			if c.EventCount() != tc.events || c.LastReady() != 3 {
+				t.Fatalf("events=%d ready=%d, want %d events and 3 ready", c.EventCount(), c.LastReady(), tc.events)
+			}
+			if tc.events == 1 {
+				if first, _ := c.LastEvent(); !first.Equal(flash) {
+					t.Fatalf("event at %s, want the stretch's first frame %s", first.Sub(base), flash.Sub(base))
+				}
+			}
+		})
+	}
+}
+
+// Only a drop takes the stretch's start: a recovery after a stretch starts
+// nothing, and a readable frame in between clears the stretch.
+func TestSideClockStretchOnlyDatesTheDropRightAfterIt(t *testing.T) {
+	const cd = 15 * time.Second
+	step := 33 * time.Millisecond
+	var c SideClock
+	c.SetObservationGap(500 * time.Millisecond)
+	base := time.Unix(1_700_000_000, 0)
+	at := base
+	observe := func(ready, n int) {
+		for i := 0; i < n; i++ {
+			c.Observe(ready, true, at, cd, 2)
+			at = at.Add(step)
+		}
+	}
+	observe(3, 5)
+	c.InvalidateObservation(at)
+	at = at.Add(step)
+	observe(4, 3) // a recovery after the stretch
+	if c.EventCount() != 0 || c.LastReady() != 4 {
+		t.Fatalf("recovery after a stretch: events=%d ready=%d", c.EventCount(), c.LastReady())
+	}
+	c.InvalidateObservation(at)
+	at = at.Add(step)
+	observe(4, 2) // readable again: the stretch is over
+	seen := at
+	observe(3, 3)
+	if first, _ := c.LastEvent(); c.EventCount() != 1 || !first.Equal(seen) {
+		t.Fatalf("drop after readable frames: events=%d at %s, want 1 at %s", c.EventCount(), first.Sub(base), seen.Sub(base))
 	}
 }

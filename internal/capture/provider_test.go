@@ -33,3 +33,32 @@ func TestLeidianCaptureTimeout(t *testing.T) {
 		}
 	}
 }
+
+func TestLeidianWindowPreference(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		serial    string
+		preferred []string
+		want      []string
+	}{
+		{"legacy player config", "", []string{MethodMuMuSDK}, []string{MethodLeidianWindow, MethodLeidianADBRaw, MethodLeidianADB}},
+		{"mapped serial", "127.0.0.1:5557", []string{MethodLeidianADB, MethodLeidianWindow, MethodLeidianADBRaw}, []string{MethodLeidianWindow, MethodLeidianADB, MethodLeidianADBRaw}},
+		{"explicit PNG fallback", "", []string{MethodLeidianADB}, []string{MethodLeidianWindow, MethodLeidianADB}},
+		{"other instance", "127.0.0.1:5555", nil, []string{MethodLeidianADBRaw, MethodLeidianADB}},
+		{"explicit custom serial chain", "localhost:6000", []string{MethodLeidianADBRaw, MethodLeidianWindow}, []string{MethodLeidianADBRaw, MethodLeidianWindow}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := config.Default().Capture
+			cfg.Provider = "auto"
+			cfg.Leidian.Index, cfg.Leidian.Serial, cfg.Leidian.PreferWindow = 2, tc.serial, true
+			cfg.PreferredMethods = tc.preferred
+			before := append([]string(nil), tc.preferred...)
+			if got := LeidianOptions(cfg).Methods; !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("methods = %v, want %v", got, tc.want)
+			}
+			if !reflect.DeepEqual(cfg.PreferredMethods, before) {
+				t.Fatalf("modified fallback order: %v", cfg.PreferredMethods)
+			}
+		})
+	}
+}

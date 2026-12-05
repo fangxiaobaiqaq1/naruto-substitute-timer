@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image/color"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -289,9 +290,21 @@ func (s *session) captureControls(w fyne.Window) fyne.CanvasObject {
 	ldSerial.SetText(current.Leidian.Serial)
 	ldFinalSerial := widget.NewLabel("")
 	ldFinalSerial.Wrapping = fyne.TextWrapWord
+	ldPreferWindow := widget.NewCheck("优先使用雷电窗口截图", nil)
+	ldPreferWindow.SetChecked(current.Leidian.PreferWindow)
+	ldWindowNotice := widget.NewLabel("窗口截图按雷电实例编号取图。自定义 ADB serial 时保留已配置的采集顺序。")
+	ldWindowNotice.Wrapping = fyne.TextWrapWord
+	ldWindowControls := container.NewVBox(ldPreferWindow, ldWindowNotice)
 	refreshLDFinalSerial := func() {
 		serial := strings.TrimSpace(ldSerial.Text)
 		index, err := strconv.Atoi(strings.TrimSpace(ldIndex.Text))
+		if err == nil && capture.LeidianWindowMatchesSerial(serial, index) {
+			ldPreferWindow.Enable()
+			ldWindowNotice.Hide()
+		} else {
+			ldPreferWindow.Disable()
+			ldWindowNotice.Show()
+		}
 		if serial == "" && err == nil && index >= 0 {
 			serial = fmt.Sprintf("127.0.0.1:%d", leidian.DefaultADBSerialBasePort+index)
 		}
@@ -322,6 +335,7 @@ func (s *session) captureControls(w fyne.Window) fyne.CanvasObject {
 	ldSelected := -1
 	selectingDiscovered := false
 	draft := current
+	ldPreferWindow.OnChanged = func(enabled bool) { draft.Leidian.PreferWindow = enabled }
 	var choices *widget.List
 	var generation uint64
 
@@ -338,6 +352,11 @@ func (s *session) captureControls(w fyne.Window) fyne.CanvasObject {
 		method := captureProviderFromLabel(provider.Selected)
 		isLD := method == capture.MethodLeidianADB
 		isMuMu := method == capture.MethodMuMuSDK
+		if isLD || (method == "auto" && slices.Contains(draft.PreferredMethods, capture.MethodLeidianADB)) {
+			ldWindowControls.Show()
+		} else {
+			ldWindowControls.Hide()
+		}
 		if isLD {
 			ldRoot.Show()
 			ldConsole.Show()
@@ -708,23 +727,28 @@ func (s *session) captureControls(w fyne.Window) fyne.CanvasObject {
 			next.Package = strings.TrimSpace(ldPackage.Text)
 			next.ConnectOnStart = ldConnect.Checked
 			test.Disable()
-			status.SetText("正在连接雷电 ADB 并读取一帧截图…")
+			status.SetText("正在按所选方式读取雷电截图…")
+			options := capture.LeidianOptions(captureConfigForLeidianProbe(draft, next))
 			go func() {
 				ctx, cancel := context.WithTimeout(base, 18*time.Second)
 				defer cancel()
-				result := leidian.ProbeContext(ctx, leidian.Options{InstallDir: next.InstallDir, ConsolePath: next.ConsolePath, ADBPath: next.ADBPath, Index: next.Index, Serial: next.Serial, Package: next.Package, Connect: true})
+				result := leidian.ProbeContext(ctx, options)
 				fyne.Do(func() {
 					if base.Err() != nil || s.stopped() || s.settings != w {
 						return
 					}
 					test.Enable()
+					if captureProviderFromLabel(provider.Selected) != method || draft.Leidian.PreferWindow != next.PreferWindow {
+						status.SetText("采集设置已更改，可重新测试当前选择。")
+						return
+					}
 					if result.Error != "" {
-						status.SetText("雷电 ADB 自检失败：" + result.Error)
+						status.SetText("雷电截图自检失败：" + result.Error)
 						return
 					}
 					draft = captureConfigForLeidianProbe(draft, next)
 					refreshDraft()
-					status.SetText(fmt.Sprintf("雷电 ADB 自检成功：已读取 %d × %d 图像。该测试未修改已保存配置。", result.Width, result.Height))
+					status.SetText(fmt.Sprintf("自检成功：%s，已读取 %d × %d 图像。", result.Source, result.Width, result.Height))
 				})
 			}()
 			return
@@ -770,7 +794,7 @@ func (s *session) captureControls(w fyne.Window) fyne.CanvasObject {
 		}()
 	})
 
-	providerForm := container.NewVBox(widget.NewLabel("采集后端"), provider, widget.NewLabel("自动按回退顺序选择；MuMu 与雷电可直接扫描实例；窗口截图使用 PrintWindow。"))
+	providerForm := container.NewVBox(widget.NewLabel("采集后端"), provider, ldWindowControls, widget.NewLabel("自动按回退顺序选择；MuMu 与雷电可直接扫描实例；窗口截图使用 PrintWindow。"))
 	muDetails := container.NewVBox(
 		widget.NewLabel("MuMu 安装目录"), mumuRoot, browseMu,
 		widget.NewLabel("多开管理器中的实例编号（实例 0/1：第 1/2 个多开）"), mumuNumber,

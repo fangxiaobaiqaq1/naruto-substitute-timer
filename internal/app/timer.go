@@ -14,7 +14,8 @@ const recoveryReuseWindow = 250 * time.Millisecond
 
 // SideClock 跟踪一侧替身冷却。
 // 掉 1 颗豆 = 放替身；一次掉光（4 或 6）= 大招，不计时。
-// 开钟时刻 = 第一次看到掉豆的那一帧 CapturedAt。
+// 开钟时刻 = 第一帧不再显示原豆数的 CapturedAt：通常就是第一次看到掉豆的那一帧；
+// 掉豆前那几帧看不清（豆被用掉时自己的闪光就会遮住几帧）时，是看不清的第一帧。
 // 剩余 = cd − (now − CapturedAt)。确认只用来判定“是不是真掉豆”，不加进剩余。
 type SideClock struct {
 	lastReady       int
@@ -33,6 +34,10 @@ type SideClock struct {
 	lastEventEnd    time.Time
 	eventCount      uint64 // Confirmed events in this match; independent of active timers.
 	eventSerial     uint64
+	// gapFrom is the first frame after validAt that no longer showed the count:
+	// the start of an unreadable stretch, or a pending drop's first sighting when
+	// the stretch interrupted it. Zero while the last frame was readable.
+	gapFrom time.Time
 }
 
 func (c *SideClock) Observe(ready int, fighting bool, capturedAt time.Time, cd time.Duration, confirmNeed int) {
@@ -51,6 +56,8 @@ func (c *SideClock) Observe(ready int, fighting bool, capturedAt time.Time, cd t
 		return
 	}
 	c.observedAt = capturedAt
+	gapFrom := c.gapFrom
+	c.gapFrom = time.Time{}
 	if c.maxGap > 0 && !c.validAt.IsZero() && capturedAt.Sub(c.validAt) > c.maxGap {
 		c.hasPrev = false
 		c.clearPending()
@@ -88,6 +95,14 @@ func (c *SideClock) Observe(ready int, fighting bool, capturedAt time.Time, cd t
 	if c.pendingHits == 0 || c.pendingReady != ready {
 		c.pendingReady = ready
 		c.pendingAt = capturedAt
+		// The bean being used flashes, so a substitute's own frames are often
+		// unreadable: a drop first seen right after such a stretch (within maxGap,
+		// else the baseline was resynchronized above) dates from its start. That
+		// is never later than the drop became visible, the safe side for a timer
+		// that says when the opponent can substitute again.
+		if ready < c.lastReady && !gapFrom.IsZero() {
+			c.pendingAt = gapFrom
+		}
 		c.pendingHits = 1
 		c.pendingRecovery = time.Time{}
 		if ready == c.lastReady+1 && !c.inheritedReturn {
@@ -133,6 +148,7 @@ func (c *SideClock) ResumeInheritedObservation(at time.Time) bool {
 		return false
 	}
 	c.validAt = time.Time{}
+	c.gapFrom = time.Time{}
 	c.clearPending()
 	c.inheritedReturn = c.hasPrev
 	return true
@@ -143,6 +159,14 @@ func (c *SideClock) ResumeInheritedObservation(at time.Time) bool {
 func (c *SideClock) InvalidateObservation(capturedAt time.Time) {
 	if capturedAt.IsZero() {
 		capturedAt = time.Now()
+	}
+	// Remember where the count stopped being visible (see gapFrom). A pending
+	// drop was seen earlier still; its votes go, its first sighting does not.
+	if c.gapFrom.IsZero() && c.hasPrev && !c.validAt.IsZero() && capturedAt.After(c.validAt) {
+		c.gapFrom = capturedAt
+		if c.pendingHits > 0 && c.pendingReady < c.lastReady && c.pendingAt.Before(capturedAt) {
+			c.gapFrom = c.pendingAt
+		}
 	}
 	if c.observedAt.IsZero() || capturedAt.After(c.observedAt) {
 		c.observedAt = capturedAt
@@ -165,6 +189,7 @@ func (c *SideClock) HoldObservation(ready int, capturedAt time.Time) bool {
 		return false
 	}
 	c.observedAt, c.validAt = capturedAt, capturedAt
+	c.gapFrom = time.Time{}
 	return true
 }
 
@@ -302,6 +327,7 @@ func (c *SideClock) Reset() {
 	c.validAt = time.Time{}
 	c.lastEventEnd = time.Time{}
 	c.eventCount = 0
+	c.gapFrom = time.Time{}
 	c.clearPending()
 }
 
@@ -318,6 +344,7 @@ func (c *SideClock) ResetRound() {
 	c.observedAt = time.Time{}
 	c.validAt = time.Time{}
 	c.lastEventEnd = time.Time{}
+	c.gapFrom = time.Time{}
 	c.clearPending()
 }
 
@@ -328,6 +355,7 @@ func (c *SideClock) ResyncObservation() {
 	c.inheritedReturn = false
 	c.hasPrev = false
 	c.validAt = time.Time{}
+	c.gapFrom = time.Time{}
 	c.clearPending()
 }
 
@@ -336,6 +364,7 @@ func (c *SideClock) SyncReady(ready int) {
 	c.inheritedReturn = false
 	c.lastReady = ready
 	c.hasPrev = true
+	c.gapFrom = time.Time{}
 	c.clearPending()
 }
 

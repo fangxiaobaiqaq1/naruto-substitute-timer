@@ -247,6 +247,9 @@ class Session(
         }
     }
 
+    /** The measured spacing of delivered frames in milliseconds (0 = none yet): capture and analysis included. */
+    fun observedIntervalMillis(): Long = synchronized(lock) { cadence.intervalNanos() / 1_000_000L }
+
     fun pollIntervalMs(): Int = synchronized(lock) {
         max(16, if (isFighting) settings.pollIntervalMs else settings.idlePollIntervalMs)
     }
