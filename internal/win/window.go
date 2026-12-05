@@ -265,11 +265,6 @@ func sortByClientArea(wins []Window) {
 // leidianRenderClasses 是雷电渲染子窗口的类名（不同版本命名不同）。
 var leidianRenderClasses = []string{"RenderWindow", "TheRender", "subWin"}
 
-const (
-	leidianMainFrameClass = "LDPlayerMainFrame"
-	leidianProcessName    = "dnplayer.exe"
-)
-
 // staticEnum 复用同一个 syscall 回调。syscall.NewCallback 创建的回调永不释放、
 // 总数有上限，每次查找都新建会在长时间运行后耗尽。
 var staticEnum struct {
@@ -279,7 +274,7 @@ var staticEnum struct {
 	fn   func(hwnd uintptr) bool
 }
 
-func enumWith(child uintptr, children bool, fn func(hwnd uintptr) bool) {
+func enumChildren(parent uintptr, fn func(hwnd uintptr) bool) {
 	e := &staticEnum
 	e.once.Do(func() {
 		e.cb = syscall.NewCallback(func(hwnd uintptr, _ uintptr) uintptr {
@@ -292,82 +287,89 @@ func enumWith(child uintptr, children bool, fn func(hwnd uintptr) bool) {
 	e.Lock()
 	defer e.Unlock()
 	e.fn = fn
-	if children {
-		procEnumChildWindows.Call(child, e.cb, 0)
-	} else {
-		procEnumWindows.Call(e.cb, 0)
-	}
+	procEnumChildWindows.Call(parent, e.cb, 0)
 	e.fn = nil
 }
 
-func clientArea(hwnd uintptr) int64 {
-	r, err := getClientRect(hwnd)
-	if err != nil {
+// These are the live analyzer's minimum frame dimensions.
+const (
+	minLeidianWidth  = 400
+	minLeidianHeight = 250
+)
+
+func leidianCaptureArea(hwnd uintptr) int64 {
+	if hwnd == 0 || !isWindowVisible(hwnd) {
 		return 0
 	}
-	if r.Width() <= 0 || r.Height() <= 0 {
+	r, err := getClientRect(hwnd)
+	if err != nil || r.Width() < minLeidianWidth || r.Height() < minLeidianHeight {
 		return 0
 	}
 	return int64(r.Width()) * int64(r.Height())
 }
 
-func usableWindow(hwnd uintptr) bool {
-	return hwnd != 0 && IsWindow(hwnd) && isWindowVisible(hwnd) && clientArea(hwnd) > 0
+func windowRoot(hwnd uintptr) uintptr {
+	const gaRoot = 2
+	root, _, _ := procGetAncestor.Call(hwnd, gaRoot)
+	return root
 }
 
-// leidianRenderChild 返回 top 下面积最大的可见渲染子窗口。
-func leidianRenderChild(top uintptr) uintptr {
-	var best uintptr
-	var bestArea int64
-	enumWith(top, true, func(hwnd uintptr) bool {
-		if !isWindowVisible(hwnd) {
+func isLeidianRenderClass(hwnd uintptr) bool {
+	class := getClassName(hwnd)
+	for _, name := range leidianRenderClasses {
+		if strings.EqualFold(class, name) {
 			return true
 		}
-		class := getClassName(hwnd)
-		for _, name := range leidianRenderClasses {
-			if strings.EqualFold(class, name) {
-				if area := clientArea(hwnd); area > bestArea {
-					best, bestArea = hwnd, area
-				}
-				break
+	}
+	return false
+}
+
+// ErrLeidianWindowUnavailable means the binding still belongs to the selected
+// instance; rerunning list2 cannot fix a hidden, minimized or undersized window.
+var ErrLeidianWindowUnavailable = errors.New("选定雷电窗口不可见、已最小化或小于 400×250")
+
+func leidianInstanceRoot(top, bind uintptr, pid int) (uintptr, error) {
+	if top == 0 && bind != 0 {
+		top = windowRoot(bind)
+	}
+	if pid <= 0 || top == 0 || windowRoot(top) != top || int(getWindowThreadProcessID(top)) != pid {
+		return 0, errors.New("雷电实例的窗口与 list2 进程不匹配")
+	}
+	if !isWindowVisible(top) || IsIconic(top) {
+		return 0, ErrLeidianWindowUnavailable
+	}
+	return top, nil
+}
+
+// FindLeidianRender only accepts the selected list2 row's window tree.
+// Check its owner and root even on cache hits; Windows recycles handles.
+func FindLeidianRender(top, bind, cached uintptr, pid int) (uintptr, error) {
+	top, err := leidianInstanceRoot(top, bind, pid)
+	if err != nil {
+		return 0, err
+	}
+	bindBelongs := bind != 0 && bind != top && windowRoot(bind) == top
+	if bindBelongs && leidianCaptureArea(bind) > 0 {
+		return bind, nil
+	}
+	if cached != 0 && cached != top && windowRoot(cached) == top && isLeidianRenderClass(cached) && leidianCaptureArea(cached) > 0 {
+		return cached, nil
+	}
+	var best uintptr
+	var bestArea int64
+	enumChildren(top, func(hwnd uintptr) bool {
+		if isLeidianRenderClass(hwnd) {
+			if area := leidianCaptureArea(hwnd); area > bestArea {
+				best, bestArea = hwnd, area
 			}
 		}
 		return true
 	})
-	return best
-}
-
-// FindLeidianRender 定位雷电实例的渲染窗口，供 PrintWindow 采集。
-// 顺序：ldconsole list2 第 4 列 bind HWND（有效且可见）→ 第 3 列顶层 HWND 下的
-// 渲染子窗口 → 枚举 dnplayer.exe 的 LDPlayerMainFrame 再找最大的可见渲染子窗口。
-// 最后一步仅在恰好一个主窗口时采用，避免多开时抓到别的实例。
-func FindLeidianRender(topHWND, bindHWND uintptr) (uintptr, error) {
-	if usableWindow(bindHWND) {
-		return bindHWND, nil
-	}
-	if topHWND != 0 && IsWindow(topHWND) {
-		if child := leidianRenderChild(topHWND); usableWindow(child) {
-			return child, nil
+	if best == 0 {
+		if bindBelongs {
+			return 0, ErrLeidianWindowUnavailable
 		}
+		return 0, errors.New("选定雷电实例没有至少 400×250 的可见渲染窗口")
 	}
-	var frames []uintptr
-	enumWith(0, false, func(hwnd uintptr) bool {
-		if isWindowVisible(hwnd) && getClassName(hwnd) == leidianMainFrameClass {
-			frames = append(frames, hwnd)
-		}
-		return true
-	})
-	var owned []uintptr
-	for _, hwnd := range frames {
-		if strings.EqualFold(processName(getWindowThreadProcessID(hwnd)), leidianProcessName) {
-			owned = append(owned, hwnd)
-		}
-	}
-	if len(owned) != 1 {
-		return 0, errors.New("未找到唯一的雷电渲染窗口")
-	}
-	if child := leidianRenderChild(owned[0]); usableWindow(child) {
-		return child, nil
-	}
-	return 0, errors.New("雷电主窗口下没有可见的渲染子窗口")
+	return best, nil
 }

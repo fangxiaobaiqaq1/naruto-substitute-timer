@@ -44,18 +44,16 @@ type leidianProvider struct{ method string }
 func (p leidianProvider) Name() string { return p.method }
 func (p leidianProvider) Open(_ context.Context, cfg config.CaptureConfig) (Client, error) {
 	o := cfg.Leidian
-	methods := LeidianMethodChain(cfg)
+	options := LeidianOptions(cfg)
 	if p.method != MethodLeidianADB {
 		ordered := []string{p.method}
-		for _, method := range methods {
+		for _, method := range options.Methods {
 			if method != p.method {
 				ordered = append(ordered, method)
 			}
 		}
-		methods = ordered
+		options.Methods = ordered
 	}
-	options := leidian.Options{InstallDir: o.InstallDir, ConsolePath: o.ConsolePath, ADBPath: o.ADBPath, Index: o.Index, Serial: o.Serial, Package: o.Package, Connect: o.ConnectOnStart,
-		CaptureTimeout: LeidianCaptureTimeout(cfg.TimeoutMS), Methods: methods, ADBServerPort: o.ADBServerPort}
 	manual := o.Selection == "manual" || (o.Selection != "auto" && (o.InstallDir != "" || o.ConsolePath != "" || o.ADBPath != "" || o.Index != 0 || o.Serial != ""))
 	var (
 		client *leidian.Client

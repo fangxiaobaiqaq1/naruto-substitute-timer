@@ -34,8 +34,6 @@ class Settings(context: Context) {
     }
 
     // ---- 固定参数（Go config.Default()，Android 不提供修改入口） ----
-    /** ui.pollIntervalMs：对局中采集/识别间隔。 */
-    val pollIntervalMs: Int = 16
     /** ui.idlePollIntervalMs：非对局时的间隔。 */
     val idlePollIntervalMs: Int = 400
     /** tracking.minimumConfirmFrames */
@@ -54,6 +52,14 @@ class Settings(context: Context) {
     val substituteCooldownSeconds: Double = 15.0
 
     // ---- 用户设置 ----
+    /**
+     * ui.pollIntervalMs：对局中下一帧最早在上一帧开始后多少毫秒识别 ∈ [16, 1000]（默认 16 = 尽快）。
+     * 实际间隔还受截图和识别耗时限制（Session.observedIntervalMillis）；无障碍截屏最快约 333 毫秒一次。
+     */
+    var pollIntervalMs: Int
+        @Synchronized get() = prefs.getInt(KEY_POLL_INTERVAL, DEFAULT_POLL_INTERVAL_MS).coerceIn(POLL_INTERVAL_MIN_MS, POLL_INTERVAL_MAX_MS)
+        set(value) = put(KEY_POLL_INTERVAL) { putInt(KEY_POLL_INTERVAL, value.coerceIn(POLL_INTERVAL_MIN_MS, POLL_INTERVAL_MAX_MS)) }
+
     /** ui.playerNames：我方账号名（已 trim，去空）。 */
     var playerNames: List<String>
         @Synchronized get() = prefs.getString(KEY_PLAYER_NAMES, "")!!.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
@@ -242,6 +248,7 @@ class Settings(context: Context) {
 
     companion object {
         const val KEY_PLAYER_NAMES = "playerNames"
+        const val KEY_POLL_INTERVAL = "pollIntervalMs"
         const val KEY_PLAYER_SIDE = "playerSide"
         const val KEY_AUTO_SIDE_RECOGNITION = "autoSideRecognition"
         const val KEY_PRE_MATCH_SIDE_RECOGNITION = "preMatchSideRecognition"
@@ -280,6 +287,12 @@ class Settings(context: Context) {
         const val FONT_SCALE_STEP = 0.01f
         const val CARD_STRETCH_MAX = 3.00f
         const val CARD_STRETCH_STEP = 0.05f
+        const val DEFAULT_POLL_INTERVAL_MS = 16
+        const val POLL_INTERVAL_MIN_MS = 16
+        const val POLL_INTERVAL_MAX_MS = 1000
+        /** A whole number of milliseconds in [POLL_INTERVAL_MIN_MS, POLL_INTERVAL_MAX_MS]; null = invalid (Go parsePollInterval). */
+        fun parsePollInterval(text: String): Int? =
+            text.trim().toIntOrNull()?.takeIf { it in POLL_INTERVAL_MIN_MS..POLL_INTERVAL_MAX_MS }
         const val WARN_SECONDS_MIN = 0.1
         const val WARN_SECONDS_MAX = 15.0
         fun clampWarnSeconds(v: Double): Double =

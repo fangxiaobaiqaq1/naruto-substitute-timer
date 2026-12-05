@@ -380,6 +380,38 @@
       }
     },
     {
+      "id": "substitute-cooldown-small",
+      "anchor": "screen",
+      "file": "substitute_cooldown.png",
+      "mask": "substitute_cooldown.mask.png",
+      "scene": "fight",
+      "continuationOnly": true,
+      "templateScale": 0.7,
+      "threshold": 0.85,
+      "roi": { "x": 0.55, "y": 0.72, "width": 0.45, "height": 0.28 }
+    },
+    {
+      "id": "substitute-cooldown-medium",
+      "anchor": "screen",
+      "file": "substitute_cooldown.png",
+      "mask": "substitute_cooldown.mask.png",
+      "scene": "fight",
+      "continuationOnly": true,
+      "templateScale": 0.75,
+      "threshold": 0.85,
+      "roi": { "x": 0.55, "y": 0.72, "width": 0.45, "height": 0.28 }
+    },
+    {
+      "id": "substitute-cooldown-continuity",
+      "anchor": "screen",
+      "file": "substitute_cooldown.png",
+      "mask": "substitute_cooldown.mask.png",
+      "scene": "fight",
+      "continuationOnly": true,
+      "threshold": 0.85,
+      "roi": { "x": 0.55, "y": 0.72, "width": 0.45, "height": 0.28 }
+    },
+    {
       "id": "raw-attack-continuity",
       "anchor": "screen",
       "file": "raw_attack_core.png",

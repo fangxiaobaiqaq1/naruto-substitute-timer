@@ -20,13 +20,17 @@ class ObservationCadence {
     private var last = 0L
     private var ema = 0L
 
+    /** The smoothed interval between delivered frames (Go Interval); 0 before the second frame. */
+    fun intervalNanos(): Long = ema
+
     /**
      * Returns the gap for the frame captured at [atNanos], then folds the frame's interval into the
      * cadence. The gap comes from the cadence BEFORE this frame, so a long interval cannot widen its
-     * own tolerance: it is 3x the smoothed cadence (at least 3x [pollNanos] and 150 ms, at most 8 s).
+     * own tolerance: it is 3x the smoothed cadence plus 500 ms for a substitute's flash (at least
+     * 3x [pollNanos], at most 8 s).
      */
     fun next(atNanos: Long, pollNanos: Long): Long {
-        val gap = minOf(maxOf(3 * pollNanos, 3 * ema, MIN_GAP_NANOS), MAX_GAP_NANOS)
+        val gap = minOf(maxOf(3 * pollNanos, 3 * ema + FLASH_GAP_NANOS), MAX_GAP_NANOS)
         if (atNanos == 0L) {
             last = 0L
             return gap
@@ -42,7 +46,12 @@ class ObservationCadence {
     }
 
     companion object {
-        const val MIN_GAP_NANOS = 150_000_000L
+        /**
+         * A substitute's own bean flash hides a few hundred milliseconds of the HUD (167-400 ms in
+         * recorded fights); the readable frames around it are up to a frame interval before and
+         * after it, so it is tolerated on top of the cadence term (Go flashObservationGap).
+         */
+        const val FLASH_GAP_NANOS = 500_000_000L
         const val MAX_GAP_NANOS = 8_000_000_000L
     }
 }

@@ -230,10 +230,6 @@ func newSelectableSnapshotter(eng engine.Engine, cfg config.Config) (Provider, f
 						f = Frame{Hold: true, Err: err, CaptureStarted: started, CaptureMethod: method}
 						continue
 					}
-					stateMu.Lock()
-					stateSource = client.Source()
-					lastCaptureError = ""
-					stateMu.Unlock()
 				}
 				started = time.Now()
 				setAttempt(started, method)
@@ -262,6 +258,10 @@ func newSelectableSnapshotter(eng engine.Engine, cfg config.Config) (Provider, f
 					continue
 				}
 				source := client.Source()
+				stateMu.Lock()
+				stateSource = source
+				lastCaptureError = ""
+				stateMu.Unlock()
 				if hashedRows {
 					f = analyzed.analyzeFingerprinted(img, frameFingerprintRows(img.Rect, source, rowHashes), eng, mode, started, captured, source)
 				} else {

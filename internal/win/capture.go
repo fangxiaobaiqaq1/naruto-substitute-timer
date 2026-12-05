@@ -5,6 +5,7 @@ package win
 import (
 	"errors"
 	"image"
+	"runtime"
 	"sync"
 	"syscall"
 	"unsafe"
@@ -56,13 +57,23 @@ type dibCache struct {
 }
 
 var captureDIB dibCache
+var leidianDIB dibCache
 
 // ensure selects a w x h top-down 32-bit DIB into the cached memory DC,
 // recreating both only when the window size changes (caller holds the lock).
-func (d *dibCache) ensure(screenDC uintptr, w, h int) error {
+func (d *dibCache) ensure(w, h int) error {
 	if d.dc != 0 && d.w == w && d.h == h {
 		return nil
 	}
+	// The screen DC is needed only when allocating the bitmap. ReleaseDC
+	// must run on the same Windows thread as GetDC.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	screenDC, _, _ := user32GetDC.Call(0)
+	if screenDC == 0 {
+		return errors.New("获取屏幕 DC 失败")
+	}
+	defer user32ReleaseDC.Call(0, screenDC)
 	d.release()
 	dc, _, _ := procCreateCompatibleDC.Call(screenDC)
 	if dc == 0 {
@@ -118,6 +129,30 @@ func CaptureClient(hwnd uintptr) (*image.RGBA, error) { return CaptureClientInto
 // overwritten); nil allocates a new image. A failed capture may leave the
 // returned buffer partly written.
 func CaptureClientInto(hwnd uintptr, dst func(width, height int) *image.RGBA) (*image.RGBA, error) {
+	return captureDIB.capture(hwnd, dst)
+}
+
+// CaptureLeidianClient keeps the LDPlayer DIB separate. A stalled PrintWindow
+// call owns its DIB until Windows returns, even after its caller times out.
+func CaptureLeidianClient(hwnd, top uintptr, pid int) (*image.RGBA, error) {
+	img, err := leidianDIB.capture(hwnd, nil)
+	if err != nil {
+		return nil, err
+	}
+	// The user can minimize, resize or close the instance while PrintWindow
+	// runs. Deliver only a usable image still bound to the selected instance.
+	root, err := leidianInstanceRoot(top, hwnd, pid)
+	if err != nil {
+		return nil, err
+	}
+	if hwnd == root || windowRoot(hwnd) != root || !isWindowVisible(hwnd) ||
+		img.Rect.Dx() < minLeidianWidth || img.Rect.Dy() < minLeidianHeight {
+		return nil, errWindowBusy
+	}
+	return img, nil
+}
+
+func (d *dibCache) capture(hwnd uintptr, dst func(width, height int) *image.RGBA) (*image.RGBA, error) {
 	wr, err := getWindowRect(hwnd)
 	if err != nil {
 		return nil, err
@@ -149,19 +184,13 @@ func CaptureClientInto(hwnd uintptr, dst func(width, height int) *image.RGBA) (*
 		return nil, errors.New("客户区裁切无效")
 	}
 
-	screenDC, _, _ := user32GetDC.Call(0)
-	if screenDC == 0 {
-		return nil, errors.New("获取屏幕 DC 失败")
-	}
-	defer user32ReleaseDC.Call(0, screenDC)
-
-	captureDIB.Lock()
-	defer captureDIB.Unlock()
-	if err := captureDIB.ensure(screenDC, ww, wh); err != nil {
+	d.Lock()
+	defer d.Unlock()
+	if err := d.ensure(ww, wh); err != nil {
 		return nil, err
 	}
-	memDC := captureDIB.dc
-	src := unsafe.Slice((*byte)(captureDIB.bits), ww*wh*4)
+	memDC := d.dc
+	src := unsafe.Slice((*byte)(d.bits), ww*wh*4)
 	// A new DIB section is zero-filled; PrintWindow need not paint every
 	// pixel, so the reused one starts from the same zeros.
 	clear(src)

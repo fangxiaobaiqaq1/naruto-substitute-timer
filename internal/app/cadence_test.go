@@ -20,19 +20,19 @@ func feed(c *ObservationCadence, start time.Time, every time.Duration, n int) ti
 // interval must not widen its own tolerance (the old rule allowed about 9x).
 func TestObservationGapComesFromCadenceBeforeTheFrame(t *testing.T) {
 	var c ObservationCadence
-	last := feed(&c, time.Unix(1_700_000_000, 0), 60*time.Millisecond, 40)
-	if got := c.Next(last.Add(560*time.Millisecond), testPoll); got != 180*time.Millisecond {
-		t.Fatalf("gap after 60 ms cadence = %s, want 3x cadence = 180ms", got)
+	last := feed(&c, time.Unix(1_700_000_000, 0), 200*time.Millisecond, 40)
+	if got := c.Next(last.Add(2*time.Second), testPoll); got != 1100*time.Millisecond {
+		t.Fatalf("gap after 200 ms cadence = %s, want 3x cadence + 500ms = 1100ms", got)
 	}
 }
 
 func TestObservationGapBounds(t *testing.T) {
 	var c ObservationCadence
-	if got := c.Next(time.Unix(1_700_000_000, 0), testPoll); got != 150*time.Millisecond {
-		t.Fatalf("first frame gap = %s, want the 150ms floor", got)
+	if got := c.Next(time.Unix(1_700_000_000, 0), testPoll); got != 500*time.Millisecond {
+		t.Fatalf("first frame gap = %s, want the 500ms flash allowance", got)
 	}
-	if got := c.Next(time.Unix(1_700_000_000, 0).Add(10*time.Millisecond), 100*time.Millisecond); got != 300*time.Millisecond {
-		t.Fatalf("gap with a 100ms poll interval = %s, want 3x poll", got)
+	if got := c.Next(time.Unix(1_700_000_000, 0).Add(10*time.Millisecond), 200*time.Millisecond); got != 600*time.Millisecond {
+		t.Fatalf("gap with a 200ms poll interval = %s, want 3x poll", got)
 	}
 	var slow ObservationCadence
 	last := feed(&slow, time.Unix(1_700_000_000, 0), 5*time.Second, 30)
@@ -47,8 +47,8 @@ func TestObservationGapFollowsSlowCadence(t *testing.T) {
 	var c ObservationCadence
 	last := feed(&c, time.Unix(1_700_000_000, 0), 20*time.Millisecond, 20)
 	last = feed(&c, last.Add(400*time.Millisecond), 400*time.Millisecond, 20)
-	if got := c.Next(last.Add(400*time.Millisecond), testPoll); got < 1100*time.Millisecond || got > 1200*time.Millisecond {
-		t.Fatalf("gap after a 400 ms cadence = %s, want about 3x400ms", got)
+	if got := c.Next(last.Add(400*time.Millisecond), testPoll); got < 1600*time.Millisecond || got > 1700*time.Millisecond {
+		t.Fatalf("gap after a 400 ms cadence = %s, want about 3x400ms + 500ms", got)
 	}
 }
 
@@ -60,10 +60,10 @@ func TestObservationGapIgnoresIntervalsAcrossFailedCaptures(t *testing.T) {
 	last := feed(&c, time.Unix(1_700_000_000, 0), 20*time.Millisecond, 30)
 	c.Next(time.Time{}, testPoll) // capture error
 	after := last.Add(2 * time.Second)
-	if got := c.Next(after, testPoll); got != 150*time.Millisecond {
-		t.Fatalf("gap for the frame after an outage = %s", got)
+	if got := c.Next(after, testPoll); got != 560*time.Millisecond {
+		t.Fatalf("gap for the frame after an outage = %s, want 3x20ms + 500ms", got)
 	}
-	if got := c.Next(after.Add(20*time.Millisecond), testPoll); got != 150*time.Millisecond {
+	if got := c.Next(after.Add(20*time.Millisecond), testPoll); got != 560*time.Millisecond {
 		t.Fatalf("outage inflated the next gap to %s", got)
 	}
 }
@@ -74,7 +74,7 @@ func TestObservationGapIgnoresStaleTimestamps(t *testing.T) {
 	last := feed(&c, time.Unix(1_700_000_000, 0), 20*time.Millisecond, 30)
 	c.Next(last, testPoll)
 	c.Next(last.Add(-time.Second), testPoll)
-	if got := c.Next(last.Add(20*time.Millisecond), testPoll); got != 150*time.Millisecond {
+	if got := c.Next(last.Add(20*time.Millisecond), testPoll); got != 560*time.Millisecond {
 		t.Fatalf("stale timestamps changed the gap: %s", got)
 	}
 }

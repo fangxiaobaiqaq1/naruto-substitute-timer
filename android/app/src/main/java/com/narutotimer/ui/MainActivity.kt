@@ -104,6 +104,8 @@ class MainActivity : Activity() {
     private lateinit var bothChk: CheckBox
     private lateinit var noticeChk: CheckBox
     private lateinit var warnSecondsEdit: EditText
+    private lateinit var pollIntervalEdit: EditText
+    private lateinit var pollIntervalUnit: TextView
     private lateinit var warnSecondsNote: TextView
     private lateinit var warnRedChk: CheckBox
     private lateinit var warnSoundChk: CheckBox
@@ -429,6 +431,29 @@ class MainActivity : Activity() {
         debugChk = check("输出调试日志") { on -> settings.debug = on }
         Ui.add(advancedPanel, projectionChk, 0f)
         Ui.add(advancedPanel, debugChk, 0f)
+        val intervalRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        intervalRow.addView(Ui.text(this, "对局截图间隔", 14f, Ui.TEXT))
+        pollIntervalEdit = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            isSingleLine = true
+            setTextColor(Ui.TEXT)
+            minEms = 3
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    if (syncing) return
+                    val v = Settings.parsePollInterval(s?.toString().orEmpty())
+                    showIntervalValidity(pollIntervalUnit, v != null)
+                    if (v != null && v != settings.pollIntervalMs) settings.pollIntervalMs = v
+                }
+            })
+        }
+        intervalRow.addView(pollIntervalEdit, LinearLayout.LayoutParams(dp(96), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
+        pollIntervalUnit = Ui.text(this, INTERVAL_UNIT, 13f, Ui.TEXT_2)
+        intervalRow.addView(pollIntervalUnit)
+        Ui.add(advancedPanel, intervalRow, 6f)
+        Ui.add(advancedPanel, Ui.note(this, INTERVAL_NOTE), 2f)
 
         section(advancedPanel, "区域校准（可选）", 18f)
         Ui.add(advancedPanel, Ui.note(this, "平板、带鱼屏或模拟器窗口等少见分辨率下，豆或头像位置识别不准时，可在一帧游戏画面上手动框出。"), 2f)
@@ -561,6 +586,10 @@ class MainActivity : Activity() {
             noticeChk.isChecked = settings.showNotice
             warnRedChk.isChecked = settings.warnRed
             warnSoundChk.isChecked = settings.warnSound
+            if (Settings.parsePollInterval(pollIntervalEdit.text.toString()) != settings.pollIntervalMs) {
+                pollIntervalEdit.setText(settings.pollIntervalMs.toString())
+            }
+            showIntervalValidity(pollIntervalUnit, true)
             if (parseWarnSeconds(warnSecondsEdit.text.toString()) != settings.warnSeconds) {
                 warnSecondsEdit.setText(String.format(Locale.ROOT, "%.1f", settings.warnSeconds))
             }
@@ -622,6 +651,10 @@ class MainActivity : Activity() {
                 Settings.KEY_PLAYER_SIDE, Settings.KEY_AUTO_SIDE_RECOGNITION, Settings.KEY_PLAYER_NAMES -> syncSide()
                 Settings.KEY_REMEMBER_SIDE -> rememberChk.isChecked = settings.rememberSide
                 Settings.KEY_PRE_MATCH_SIDE_RECOGNITION -> preMatchSideChk.isChecked = settings.preMatchSideRecognition
+                Settings.KEY_POLL_INTERVAL -> if (Settings.parsePollInterval(pollIntervalEdit.text.toString()) != settings.pollIntervalMs) {
+                    pollIntervalEdit.setText(settings.pollIntervalMs.toString())
+                    showIntervalValidity(pollIntervalUnit, true)
+                }
                 Settings.KEY_OVERLAY_MODE -> syncMode()
                 Settings.KEY_SHOW_BOTH -> bothChk.isChecked = settings.showBothSides
                 Settings.KEY_CALIB_PROFILE, in Settings.KEY_CALIB_RECTS -> refreshCalibration()
@@ -833,9 +866,12 @@ class MainActivity : Activity() {
             val detail = if (settings.debug) {
                 String.format(Locale.ROOT, " · scene=%s · gate=%.3f%s", st.lastScene.ifEmpty { "—" }, st.lastGateScore, if (st.lastUncertain) " · uncertain" else "")
             } else ""
+            // The real spacing of fight frames (capture + analysis), next to the configured one.
+            val interval = session.observedIntervalMillis()
+            val spacing = if (session.fighting && interval > 0) " · 实际间隔约 ${interval}ms" else ""
             String.format(
-                Locale.ROOT, "识别：已分析 %d 帧 · 丢弃 %d · 平均 %.1fms · %s%s%s",
-                st.analyzedFrames, st.droppedFrames, st.avgAnalyzeMillis, method, size, detail,
+                Locale.ROOT, "识别：已分析 %d 帧 · 丢弃 %d · 平均 %.1fms%s · %s%s%s",
+                st.analyzedFrames, st.droppedFrames, st.avgAnalyzeMillis, spacing, method, size, detail,
             )
         }
 
@@ -1148,6 +1184,18 @@ class MainActivity : Activity() {
         private const val REQUEST_IMPORT = 41
         private const val REQUEST_NOTIFICATIONS = 42
         private const val REQUEST_SOUND = 43
+        /** Interval texts, shared with the overlay settings panel. */
+        const val INTERVAL_UNIT = "毫秒（默认 ${Settings.DEFAULT_POLL_INTERVAL_MS}）"
+        /** Shown beside the field, not below it: the keyboard covers whatever is below. */
+        const val INTERVAL_INVALID = "毫秒（需填 ${Settings.POLL_INTERVAL_MIN_MS}–${Settings.POLL_INTERVAL_MAX_MS} 的整数）"
+        const val INTERVAL_NOTE = "可填 16–1000，立即生效；16 就是尽快识别。调大更省电，但替身那一下的画面更容易被跳过。" +
+            "无障碍截屏最快约 333 毫秒一次；实际间隔还要加上识别耗时，对局中显示在「实时状态」的识别一行。"
+
+        /** An invalid entry keeps the last valid interval; the unit label beside the field says so. */
+        fun showIntervalValidity(unit: TextView, valid: Boolean) {
+            unit.text = if (valid) INTERVAL_UNIT else INTERVAL_INVALID
+            unit.setTextColor(if (valid) Ui.TEXT_2 else Ui.BAD)
+        }
         private const val NOTICE_BODY = "近期有闲鱼倒卖本开源软件，作者对售后不负责，本软件永久开源免费。"
         private const val NOTICE_HINT = "请只从下面的官方仓库免费下载，付费购买的版本可能被改动过。"
         private const val NOTICE_GITHUB = "https://github.com/fangxiaobaiqaq1/naruto-substitute-timer"

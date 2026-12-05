@@ -106,6 +106,9 @@ android/
   已确认对局，不能冷启动。
 - 手机/平板上技能键比 HUD 小一号：清单里普攻键与替身键一样有小尺寸变体（`raw-attack-compact/small/medium` =
   0.65/0.7/0.75，同一张图、同一阈值），否则这些设备上普攻键永远不匹配，两控件入口用不上（`assets/templates/README.md`）。
+- 替身键有可用（绿色）和冷却（灰色带倒计时数字，自己替身后 15 秒）两种样子，清单两种都有
+  （`substitute-control-*` / `substitute-cooldown-*`）。只认可用状态时，普攻不是拳头的忍者在自己替身后 15 秒内
+  没有任何战斗控件，整段都是 Hold，对面这段时间的替身（秒替）不计（视频 15）。
 - 没有对局上下文（`lastFight_` 为空）且当前帧豆排不完整时，`Gated` 清除内层引擎的布局绑定（`Prefer("")`）：
   内层引擎只要锁定的布局还有一侧读数合法就不换，匹配/加载页上的一个豆色像素曾把它锁在 camp，随后的 duel
   明明豆排完整也一直按 camp 读，冷启动入口永远不被调用（视频 16 缩到采集分辨率时）。有对局上下文（遮挡）或
@@ -214,6 +217,9 @@ android/
     `Settings.autoSideRecognition`（没有手动选时是否认边，默认 false）。不认边时不读文字、不采用 native 报告的
     任何一侧（账号名图片也不采用），`swapSide()` 循环为 无 → 左 → 右 → 无。Go/Windows 没有「不认边」，
     sessioncheck 的 `side=auto` 对应安卓的 `"auto"`。
+  - `Settings.pollIntervalMs`（Go `ui.pollIntervalMs`）可在主界面「高级设置 → 采集与调试」和悬浮窗设置「录屏」页修改，
+    16–1000 ms，默认 16，立即生效：FrameLoop 两帧之间至少隔这么久，无障碍截屏取 max(333, 它)。
+    `Session.observedIntervalMillis()` 是实际帧间隔（含截图和识别），主界面实时状态在对局中显示。
   - 默认 `Settings.showBothSides = true`。`OverlayState.showBothSides` 是这个设置，`OverlayState.bothShown` 是卡片实际
     画法：设置开着，或者不知道我方在哪边（没有可以单独显示的「对面」）时都画左右两栏，所以卡片不会因为认不出边
     而没有倒计时。不认边时 `tagText` / `sideModeText` / 无钟时的 `primaryText` 为「两边计时」。
@@ -224,6 +230,14 @@ android/
   - `NinjaRules.dualCooldown/normalize/shortLabel`。
 - 依赖：`AnalysisResult`/`FrameBead`（NativeCore.kt）、`Settings`。
 - 帧时间：用 `AnalysisResult.capturedAtNanos`（Go f.CapturedAt），不是分析完成时间。
+- 观测间隔（`ObservationCadence`，Go `app.ObservationCadence`）= 之前平滑采集间隔的 3 倍 **再加 500 ms**，
+  不低于 3 倍 pollIntervalMs，不超过 8 s。替身那一下被用掉的豆会闪，这一侧会有 167–400 ms 读不出，闪烁前后
+  能读的帧还各隔最多一个采集间隔。原来只取 3 倍间隔和一个下限中较大的那个：下限 150 ms 时，30 fps 以上采集会把
+  这次替身当成断档、重新建立基线吞掉（实录 MuMu 对局）；下限改成 500 ms 后，175 ms 间隔仍会吞掉（实录对局按
+  不同起点重放，11 次里 8 次漏左边）。现在 33–333 ms 的每个起点都能认出。
+- 开钟时刻 = 第一帧不再显示原豆数：通常是第一次看到掉豆的那一帧；掉豆前有一段读不出（仍在观测间隔内）时，是读不出的
+  第一帧；待确认的掉豆被读不出打断时，是它第一次被看到的那一帧（确认票照旧要重新攒）。这样钟只会比实际早、
+  不会晚（`SideClock.gapFrom`，Go 同名字段）。
 - 新采集到的 `Duplicate` 只通过 `SideClock.holdObservation(ready, at)` 维持最近一次完整观测的有效时间，
   不增加确认票、不重新创建基线、不连接已超时的采集间隙；乱序时间拒绝。`onHeartbeat` 仍无操作。
 - 无有效时钟时 `OverlayState.primaryText` 区分待采集、待识别、待机、两边计时（不认边）、待认边（自动认边还没认出）、待替身；已确认时钟优先继续走。

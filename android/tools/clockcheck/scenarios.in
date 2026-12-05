@@ -144,3 +144,47 @@ obs 1 15220
 frames 0 15240 20 3
 obs 1 15300
 frames 0 15320 20 10
+
+# A substitute's own bean flash: the side is unreadable for a few frames and the drop shows
+# after them. Within the gap it counts and dates from the first unreadable frame; past the gap
+# the baseline resynchronizes. A drop seen before the flash keeps its first sighting.
+scenario flash-before-drop
+gap 500
+frames 4 0 33 5
+inv 165
+inv 198
+inv 231
+inv 264
+frames 3 297 33 3
+
+scenario flash-past-the-gap
+gap 500
+frames 4 0 33 5
+inv 165
+inv 400
+inv 650
+frames 3 700 33 3
+
+scenario drop-seen-before-flash
+gap 500
+frames 4 0 33 5
+obs 3 165
+inv 198
+inv 231
+frames 3 264 33 3
+
+scenario recovery-after-flash-then-readable
+gap 500
+frames 3 0 33 5
+inv 165
+frames 4 198 33 3
+inv 297
+frames 4 330 33 2
+frames 3 396 33 3
+
+scenario flash-then-hold-clears
+gap 500
+frames 4 0 33 5
+inv 165
+hold 4 198
+frames 3 231 33 3

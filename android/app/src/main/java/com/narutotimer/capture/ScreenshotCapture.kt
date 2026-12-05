@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Display
 import com.narutotimer.NativeCore
+import com.narutotimer.TimerApp
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
@@ -94,9 +95,17 @@ class ScreenshotCapture(private val service: AccessibilityService) {
     private fun scheduleNext(run: Long) {
         if (runningState.get() && runGeneration.get() == run) {
             handler.removeCallbacks(tick)
-            handler.postDelayed(tick, INTERVAL_MS)
+            handler.postDelayed(tick, intervalMs())
         }
     }
 
+    /** The user's capture interval, but never below the system's takeScreenshot limit. */
+    private fun intervalMs(): Long {
+        val app = service.applicationContext as? TimerApp
+        val setting = if (app != null && app.isReady()) app.settings.pollIntervalMs.toLong() else 0L
+        return maxOf(INTERVAL_MS, setting)
+    }
+
+    /** AccessibilityService.takeScreenshot accepts at most one request per 333 ms. */
     companion object { const val INTERVAL_MS = 333L }
 }

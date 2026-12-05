@@ -66,6 +66,8 @@ type session struct {
 	preMatchSideControl   func(bool)
 	textStatus, textError string
 	textStatusLabel       *widget.Label
+	intervalLabel         *widget.Label      // settings window: measured capture interval
+	intervalCancel        context.CancelFunc // stops its once-a-second refresh
 	cfg                   config.Config
 	cfgPath               string
 	cfgWriter             config.Writer // Orders settings saves made outside s.mu.

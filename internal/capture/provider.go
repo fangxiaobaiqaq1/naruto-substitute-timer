@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"slices"
 	"time"
 
+	"narutotimer/internal/capture/leidian"
 	"narutotimer/internal/config"
 )
 
@@ -29,7 +31,8 @@ func DefaultLeidianMethods() []string {
 
 // LeidianMethodChain returns the ordered 雷电 capture methods taken from
 // cfg.PreferredMethods (non-雷电 entries are skipped, duplicates dropped).
-// When none are listed it returns DefaultLeidianMethods. MuMu is unaffected.
+// PreferWindow promotes the render window only when the ADB serial matches
+// the instance. Custom serials retain their configured method order.
 func LeidianMethodChain(cfg config.CaptureConfig) []string {
 	var chain []string
 	seen := map[string]bool{}
@@ -43,9 +46,31 @@ func LeidianMethodChain(cfg config.CaptureConfig) []string {
 		}
 	}
 	if len(chain) == 0 {
-		return DefaultLeidianMethods()
+		chain = DefaultLeidianMethods()
+	}
+	if cfg.Leidian.PreferWindow && LeidianWindowMatchesSerial(cfg.Leidian.Serial, cfg.Leidian.Index) {
+		if i := slices.Index(chain, MethodLeidianWindow); i >= 0 {
+			chain = slices.Delete(chain, i, i+1)
+		}
+		chain = append([]string{MethodLeidianWindow}, chain...)
 	}
 	return chain
+}
+
+// LeidianWindowMatchesSerial reports whether list2 and ADB address the same
+// instance using the standard local port mapping.
+func LeidianWindowMatchesSerial(serial string, index int) bool {
+	return index >= 0 && (serial == "" || serial == fmt.Sprintf("%s:%d", leidian.DefaultADBSerialHost, leidian.DefaultADBSerialBasePort+index))
+}
+
+// LeidianOptions supplies both live capture and the settings probe.
+func LeidianOptions(cfg config.CaptureConfig) leidian.Options {
+	o := cfg.Leidian
+	return leidian.Options{
+		InstallDir: o.InstallDir, ConsolePath: o.ConsolePath, ADBPath: o.ADBPath,
+		Index: o.Index, Serial: o.Serial, Package: o.Package, Connect: o.ConnectOnStart,
+		CaptureTimeout: LeidianCaptureTimeout(cfg.TimeoutMS), Methods: LeidianMethodChain(cfg), ADBServerPort: o.ADBServerPort,
+	}
 }
 
 // LeidianCaptureTimeout derives the per-frame command timeout from

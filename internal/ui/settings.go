@@ -191,9 +191,15 @@ func (s *session) buildSettings(tab int) {
 			s.settings, s.settingsSide = nil, nil
 			s.settingsMini, s.settingsBoth = nil, nil
 			s.textStatusLabel = nil
+			if s.intervalCancel != nil {
+				s.intervalCancel()
+				s.intervalCancel = nil
+			}
+			s.intervalLabel = nil
 			s.settingsTabs = nil
 			s.performanceView = nil // The recorder keeps running.
 		})
+		s.intervalCancel = s.startIntervalRefresh()
 	}
 	s.mu.Lock()
 	name := strings.Join(s.cfg.UI.PlayerNames, "，")
@@ -369,6 +375,7 @@ func (s *session) buildSettings(tab int) {
 			opacityText, opacitySlider, fontScaleText, fontScaleSlider, miniOpacityText, miniOpacitySlider,
 			resetAppearance, appearanceNote)),
 		sectionCard("倒计时提醒（可选）", s.warnControls(w)),
+		sectionCard("截图间隔", s.intervalControls(w)),
 		sectionCard("区域校准", container.NewVBox(
 			wrapped("少见分辨率识别不准时，在对局/训练场画面上自己框出豆和头像"), calibrationEntry)),
 		sectionCard("诊断", container.NewVBox(

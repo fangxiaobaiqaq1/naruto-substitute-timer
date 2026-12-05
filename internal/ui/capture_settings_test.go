@@ -5,6 +5,7 @@ import (
 	"runtime"
 
 	fynetest "fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/widget"
 	"narutotimer/internal/capture"
 	"narutotimer/internal/capture/mumu"
 	"narutotimer/internal/config"
@@ -103,6 +104,38 @@ func TestCaptureSelectingLeidianIsDraftOnlyUntilApply(t *testing.T) {
 	}
 	if !reflect.DeepEqual(original.PreferredMethods, draft.PreferredMethods) {
 		t.Fatalf("provider selection unexpectedly rewrote fallbacks: saved=%+v draft=%+v", original, draft)
+	}
+}
+
+func TestLeidianWindowPreferenceAppliesAndPersists(t *testing.T) {
+	a := fynetest.NewApp()
+	t.Cleanup(a.Quit)
+	s := &session{cfg: config.Default(), cfgPath: filepath.Join(t.TempDir(), "config.json"), done: make(chan struct{})}
+	// Auto avoids scanning a live emulator and exercises the shared provider order.
+	s.cfg.Capture.Provider = "auto"
+	order := []string{capture.MethodMuMuSDK, capture.MethodLeidianADB}
+	s.cfg.Capture.PreferredMethods = append([]string(nil), order...)
+	var applied config.CaptureConfig
+	s.captureConfigControl = func(cfg config.CaptureConfig) uint64 { applied = cfg; return 1 }
+	w := fynetest.NewTempWindow(t, nil)
+	controls := s.captureControls(w)
+	t.Cleanup(s.captureCancel)
+	check, ok := findObject(controls, func(c *widget.Check) bool { return c.Text == "优先使用雷电窗口截图" })
+	apply, hasApply := findObject(controls, func(b *widget.Button) bool { return b.Text == "保存并应用" })
+	if !ok || !hasApply || check.Checked || check.Disabled() {
+		t.Fatal("missing capture preference or unexpected default")
+	}
+	for _, enabled := range []bool{true, false} {
+		check.SetChecked(enabled)
+		if s.cfg.Capture.Leidian.PreferWindow == enabled {
+			t.Fatal("checkbox changed active configuration before applying")
+		}
+		apply.OnTapped()
+		saved, err := config.Load(s.cfgPath)
+		if err != nil || saved.Capture.Leidian.PreferWindow != enabled || saved.Capture.Provider != "auto" ||
+			!reflect.DeepEqual(saved.Capture.PreferredMethods, order) || !reflect.DeepEqual(applied, saved.Capture) {
+			t.Fatalf("save/apply mismatch: got %+v, persisted %+v, error %v", applied, saved.Capture, err)
+		}
 	}
 }
 

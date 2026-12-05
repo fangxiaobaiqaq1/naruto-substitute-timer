@@ -50,11 +50,9 @@ type CaptureConfig struct {
 	// mumu-sdk, printwindow-fullcontent, and the 雷电 per-frame methods
 	// leidian-window (PrintWindow of the LDPlayer render HWND),
 	// leidian-adb-raw (uncompressed screencap over the adb host protocol)
-	// and leidian-adb (adb exec-out screencap -p, the always-available
-	// fallback). For 雷电, the leidian-* entries are taken in order; when
-	// none are listed the chain defaults to
-	// [leidian-window, leidian-adb-raw, leidian-adb]. MuMu defaults are
-	// unchanged.
+	// and leidian-adb (adb exec-out screencap -p). Without explicit 雷电
+	// entries the chain uses raw ADB followed by PNG. PreferWindow can
+	// put the selected instance's render window first.
 	PreferredMethods []string `json:"preferredMethods"`
 	// TimeoutMS is the per-frame capture budget. 雷电 frame commands use a
 	// timeout slightly below it (minimum 300 ms); setup commands such as
@@ -81,6 +79,7 @@ type LeidianCaptureConfig struct {
 	Serial         string `json:"serial"`
 	Package        string `json:"package"`
 	ConnectOnStart bool   `json:"connectOnStart"`
+	PreferWindow   bool   `json:"preferWindow,omitempty"`
 	// ADBServerPort is the local adb host server port used by
 	// leidian-adb-raw. Zero means 5037.
 	ADBServerPort int `json:"adbServerPort,omitempty"`

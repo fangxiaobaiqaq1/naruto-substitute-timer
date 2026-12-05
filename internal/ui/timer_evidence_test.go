@@ -70,20 +70,43 @@ func TestObservationGapDoesNotDependOnEarlierOcclusion(t *testing.T) {
 }
 
 // GE-02: frames stop arriving at all (capture blackout). The documented bound
-// is 3x the cadence, measured before the late frame.
-func TestObservationGapIsThreeTimesCadence(t *testing.T) {
+// is 3x the cadence, measured before the late frame, and never below 500 ms:
+// a substitute's own bean flash hides a few hundred milliseconds of the HUD.
+func TestObservationGapIsThreeTimesCadencePlusFlash(t *testing.T) {
 	for _, tc := range []struct {
-		blackout time.Duration
-		events   uint64
-	}{{60 * time.Millisecond, 1}, {120 * time.Millisecond, 1}, {150 * time.Millisecond, 0}, {300 * time.Millisecond, 0}, {500 * time.Millisecond, 0}} {
-		q := newEvidenceSeq(60 * time.Millisecond)
+		cadence, blackout time.Duration
+		events            uint64
+	}{
+		{60 * time.Millisecond, 60 * time.Millisecond, 1},
+		{60 * time.Millisecond, 500 * time.Millisecond, 1},   // 560 ms between frames, 3x60+500 = 680
+		{60 * time.Millisecond, 650 * time.Millisecond, 0},   // 710 ms
+		{300 * time.Millisecond, 1000 * time.Millisecond, 1}, // 1300 ms, 3x300+500 = 1400
+		{300 * time.Millisecond, 1200 * time.Millisecond, 0}, // 1500 ms
+	} {
+		q := newEvidenceSeq(tc.cadence)
 		q.method = "printwindow-fullcontent"
 		q.good(4, 4, 40)
 		q.at += tc.blackout
 		q.good(4, 3, 2)
 		if s := q.run(); s.right.EventCount() != tc.events {
-			t.Fatalf("60 ms cadence, %s blackout: events=%d, want %d", tc.blackout, s.right.EventCount(), tc.events)
+			t.Fatalf("%s cadence, %s blackout: events=%d, want %d", tc.cadence, tc.blackout, s.right.EventCount(), tc.events)
 		}
+	}
+}
+
+// A substitute's own bean flash makes its side unreadable for a few frames.
+// At a fast capture the drop after the flash is counted and timed from the
+// flash's first frame (recorded MuMu fight: 167 ms of HOLD at 30 fps).
+func TestSubstituteFlashAtFastCaptureIsCounted(t *testing.T) {
+	q := newEvidenceSeq(33 * time.Millisecond)
+	q.good(4, 2, 30)
+	flash := q.base.Add(q.at)
+	q.hold(167 * time.Millisecond)
+	q.good(4, 1, 5)
+	s := q.run()
+	first, _ := s.right.LastEvent()
+	if s.right.EventCount() != 1 || !first.Equal(flash) {
+		t.Fatalf("events=%d at %s, want 1 at the flash %s", s.right.EventCount(), first.Sub(q.base), flash.Sub(q.base))
 	}
 }
 

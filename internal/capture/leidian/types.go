@@ -34,8 +34,9 @@ type Options struct {
 	// Zero means DefaultADBServerPort.
 	ADBServerPort int `json:"adb_server_port,omitempty"`
 	// TopHWND/BindHWND seed MethodWindow; normally filled from list2.
-	TopHWND  uintptr `json:"top_hwnd,omitempty"`
-	BindHWND uintptr `json:"bind_hwnd,omitempty"`
+	TopHWND   uintptr `json:"top_hwnd,omitempty"`
+	BindHWND  uintptr `json:"bind_hwnd,omitempty"`
+	windowPID int     // dnplayer PID from the same list2 row as both HWNDs
 }
 
 // Per-frame capture methods. Names match capture.preferredMethods values.
@@ -46,7 +47,7 @@ const (
 )
 
 // DefaultMethods is the capture chain used when Options.Methods is empty:
-// render-window PrintWindow, then raw adb protocol, then adb exec-out PNG.
+// raw adb protocol, then adb exec-out PNG.
 func DefaultMethods() []string { return []string{MethodADBRaw, MethodADB} }
 
 // Instance is identified by installation root plus LDPlayer index. The ADB
@@ -88,6 +89,7 @@ type ProbeResult struct {
 	State          string      `json:"state,omitempty"`
 	Width          int         `json:"width,omitempty"`
 	Height         int         `json:"height,omitempty"`
+	Source         string      `json:"source,omitempty"`
 	ImageAvailable bool        `json:"image_available"`
 	PackageFound   bool        `json:"package_found,omitempty"`
 	Error          string      `json:"error,omitempty"`

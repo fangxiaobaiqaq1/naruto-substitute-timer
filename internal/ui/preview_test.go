@@ -109,6 +109,10 @@ func TestWindowPreviews(t *testing.T) {
 	// Settings tabs and the diagnostics window.
 	{
 		s := newPreviewSession()
+		// A measured fight cadence for the capture interval card.
+		for i, t0 := 0, time.Now(); i < 20; i++ {
+			s.cadence.Next(t0.Add(time.Duration(i)*42*time.Millisecond), 16*time.Millisecond)
+		}
 		w := fynetest.NewWindow(nil)
 		s.win = w
 		w.SetContent(s.overlayContent())

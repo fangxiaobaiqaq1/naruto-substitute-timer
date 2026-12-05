@@ -26,13 +26,14 @@ type Rect struct {
 func (r Rect) Width() int32  { return r.Right - r.Left }
 func (r Rect) Height() int32 { return r.Bottom - r.Top }
 
-func ListWindows() []Window                      { return nil }
-func FindMuMu() []Window                         { return nil }
-func InvalidateMuMu()                            {}
-func RestoreWindow(uintptr) error                { return errUnsupported }
-func IsIconic(uintptr) bool                      { return false }
-func IsWindow(uintptr) bool                      { return false }
-func CaptureClient(uintptr) (*image.RGBA, error) { return nil, errUnsupported }
+func ListWindows() []Window                                           { return nil }
+func FindMuMu() []Window                                              { return nil }
+func InvalidateMuMu()                                                 {}
+func RestoreWindow(uintptr) error                                     { return errUnsupported }
+func IsIconic(uintptr) bool                                           { return false }
+func IsWindow(uintptr) bool                                           { return false }
+func CaptureClient(uintptr) (*image.RGBA, error)                      { return nil, errUnsupported }
+func CaptureLeidianClient(uintptr, uintptr, int) (*image.RGBA, error) { return nil, errUnsupported }
 func CaptureClientInto(uintptr, func(int, int) *image.RGBA) (*image.RGBA, error) {
 	return nil, errUnsupported
 }
@@ -43,4 +44,4 @@ func EnablePerMonitorDPIAwareness()          {}
 // RestrictDLLSearchPath is a no-op outside Windows.
 func RestrictDLLSearchPath() error { return nil }
 
-func FindLeidianRender(uintptr, uintptr) (uintptr, error) { return 0, errUnsupported }
+func FindLeidianRender(uintptr, uintptr, uintptr, int) (uintptr, error) { return 0, errUnsupported }

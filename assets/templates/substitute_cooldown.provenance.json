@@ -1,0 +1,28 @@
+{
+  "source": "火影忍者(15).mp4 (user screen recording, Android emulator 1920x1080 at 60 fps, 2026-10-21; 宇智波佐助[侠隐江湖] vs 神秘面具男)",
+  "sourceSHA256": "9ed326008360df709753a118a34c674b8e3b747e8b3cd49c4657cfb46910d9e9",
+  "frames": "10.05-16.40 s (381 frames): the player's substitute button in its cooldown state, countdown 15 to 9; the first 0.25 s after the substitute (a darker flash) is excluded",
+  "crop": [
+    1241,
+    902,
+    1351,
+    1015
+  ],
+  "reference": [
+    1920,
+    1080
+  ],
+  "size": [
+    110,
+    113
+  ],
+  "method": "per-pixel median of the 381 crops; the crop is where substitute_continuity.png matches the same video before the substitute (0.98), so both templates share one geometry",
+  "image": {
+    "file": "substitute_cooldown.png",
+    "sha256": "686d47aeca1b104a3ff5d2f5b5341862ac74602def1989a8488f2be2ec68a288"
+  },
+  "mask": "substitute_continuity.mask.png with the cooldown digits removed: the union of yellow digit pixels over all frames (rows 42-77, cols 32-76) plus 4 px; the old central cut-out was narrower than two-digit numbers",
+  "maskSHA256": "20b5d34bca5b9a938e814a44e35ecfbad94dd226f72861f194c8d979885e5ea1",
+  "checks": "NCC on the source cooldown frames >= 0.89 (median 0.92); 图片_009_01.png (1920x1200 tablet, countdown 14) 0.87 at scale 0.7; hashirama-edo blue-three.png (1266x712, countdown 12) 0.96; queue / loading / VS / 2P frames of the same video <= 0.55",
+  "purpose": "continuation only, like substitute_continuity.png; never opens a match or starts an opponent cooldown"
+}
