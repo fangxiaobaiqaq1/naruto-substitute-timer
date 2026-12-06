@@ -454,8 +454,13 @@ engine::Result Engine::AnalyzeAt(const RGBA* img, TimeNs at) {
     lastAt_ = at;
     // A job past its time is cancelled and counts as a backend failure (Go: 3 s context).
     if (busy_ && cancel_ != nullptr && NowNs() - busySince_ > jobTimeout && !cancel_->load()) {
+        // 慢不等于坏：手机上偶发的慢帧（发热降频、后台抢占）不该把整个识别器判成
+        // 「暂不可用」——那要再等 retryDelay 才重试，一整场都可能因此读不出边。
+        // 超时只丢弃这一次，下一次立刻再来。
         invalidate();
-        backendFailed(at, "识别超时");
+        if (worker_ != nullptr) worker_->Log("text job timeout, retrying");
+        std::lock_guard<std::mutex> lock(statusMu_);
+        status_ = "pending";
     }
     const bool vs = cfg_.UI.PreMatchSideRecognition && res.Scene == "vs" && !names.empty();
     if (res.Scene == "vs" && !cfg_.UI.PreMatchSideRecognition) {

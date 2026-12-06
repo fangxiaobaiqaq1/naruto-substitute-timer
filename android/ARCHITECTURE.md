@@ -241,6 +241,20 @@ android/
 - 新采集到的 `Duplicate` 只通过 `SideClock.holdObservation(ready, at)` 维持最近一次完整观测的有效时间，
   不增加确认票、不重新创建基线、不连接已超时的采集间隙；乱序时间拒绝。`onHeartbeat` 仍无操作。
 - 无有效时钟时 `OverlayState.primaryText` 区分待采集、待识别、待机、两边计时（不认边）、待认边（自动认边还没认出）、待替身；已确认时钟优先继续走。
+- 自动认边（文字账号、账号名图片、VS 底栏）只属于一场对局：`maybeAutoSideLocked` 只在 `scene == "fight"` 上采纳侧别，
+  其余任何一页（结算、大厅、匹配、选人/禁人、VS、认不出的空白页）默认清掉识别来源的侧别，手动左/右与
+  `rememberSide` 不动。VS 只在「这一场还没开始/已经结束」（`!isFighting`）时先清上一场的边，开了「开局/换人画面也认边」
+  时只用本帧底栏的读法重新认，否则到下一场对局里重读；对局中的 VS（单人死亡换人）保留本场的边——否则
+  `wantsTextRecognition()` 永远为假，下一场换边后认边状态就停在上一场。
+- 兜底（安卓）：手机上结算/大厅模板没对上时，`Gated` 会把 `scene` 继续报成上一场的 `fight`、`Fighting=false`、
+  `Uncertain=true`（保持帧），上面的「非对局页清理」看不到它。`Session` 对连续 2 s 这种「保持、但给不出任何战斗
+  证据」的帧结束本场（`endMatchLocked`）：清边、重置时钟，返回对局的第一帧按新基线同步（`holdFreeze`），不把
+  中间看不见的掉豆算进去。替身闪烁的保持是 167–400 ms，远小于 2 s；与 hudtext 的保持时限同一口径。
+- 识别超时不再算「识别器不可用」：`hudtext::Engine::AnalyzeAt` 里超过 `jobTimeout` 的任务只作废本次、马上重试，
+  不再进入 `backendFailed` 的 `retryDelay` 冷却——发热降频时一次慢读会把整场识别黑掉。
+- 认边诊断（排查用，不参与识别）：`FrameLoop.recordDiag` 在自动认边下每 0.5 s 记一行
+  `scene/hold/fighting/对局/边/读数/layout/文字状态`，`Session.diagDump()` 攒最近 500 行，主界面「复制认边日志」按钮
+  连当前设置一起复制到剪贴板。
 - 主机连续链入口：`bash android/tools/chaincheck/run.sh`，使用生产 JNI/Decoder/Settings/Session/SideClock。
   平台 stub 仅供主机调用 direct RGBA buffer；它不验证设备录屏、HardwareBuffer、FrameLoop 调度或 Canvas。
 

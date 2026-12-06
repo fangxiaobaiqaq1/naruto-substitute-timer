@@ -90,6 +90,12 @@ class Session(
 
     private var sceneObservedAt = 0L
     private var scene = ""
+    /** 连续「持有但给不出任何战斗证据」的第一帧采集时间（见 onFrame 的保持分支）。 */
+    private var noFightHoldSince = 0L
+    /** 认边诊断（复制到剪贴板用）：最近几百行，只在状态变化或每 0.5 s 记一行。 */
+    private val diagLines = ArrayDeque<String>()
+    private var diagLastKey = ""
+    private var diagLastAt = 0L
     private var holdFreeze = false
     private var inheritOnReturn = false
     private var syncLeft = false
@@ -189,11 +195,30 @@ class Session(
                 }
                 leaveHits = 0
                 invalidateLocked(f.capturedAtNanos)
+                var endedNow = false
                 if (isHoldScene(f.scene)) {
                     inheritOnReturn = f.scene == "vs" && isFighting
                     holdFreeze = true
+                    noFightHoldSince = 0L
+                } else if (isFighting && f.err == null && f.hold && !f.fighting && f.capturedAtNanos > 0L) {
+                    // 对局之外、又叫不出名字的一页：门闩（Gated）会沿用上一场的
+                    // scene="fight"，可这一帧连一处战斗证据都给不出（没有两侧完整豆排，
+                    // 也不能靠控件支持当前画面）。替身那一下的闪烁只有 167–400 ms，
+                    // 所以持续 FIGHT_HOLD_TIMEOUT_NANOS 才当作真的离场；否则这段「保持」
+                    // 会把上一场永远续下去，isFighting 不回 false、自动认边也不清，
+                    // 下一场换到另一边时状态刷不新（安卓 16 手机上结算/大厅模板没对上
+                    // 时就能看到）。
+                    if (noFightHoldSince == 0L) {
+                        noFightHoldSince = f.capturedAtNanos
+                    } else if (f.capturedAtNanos - noFightHoldSince >= FIGHT_HOLD_TIMEOUT_NANOS) {
+                        endMatchLocked(rearmOnReturn = true)
+                        endedNow = true
+                    }
+                } else {
+                    noFightHoldSince = 0L
                 }
-                maybeAutoSideLocked(f)
+                // The frame that expired the match is an exit page, not side evidence.
+                if (!endedNow) maybeAutoSideLocked(f)
                 bump()
                 return
             }
@@ -210,6 +235,9 @@ class Session(
                     leaveHits = 0
                     syncLeft = false
                     syncRight = false
+                    noFightHoldSince = 0L
+                    // The recognised side went with the match that ended.
+                    clearAutoSideLocked()
                 }
                 layoutProfile = f.layoutProfile
             }
@@ -471,6 +499,30 @@ class Session(
         rightNinjaCandidate = f.rightNinjaCandidate
     }
 
+    /**
+     * 认边诊断（「复制认边日志」按钮用）：同一状态 0.5 s 内只留第一行，最多 500 行。
+     * 只读快照，不参与任何判断。
+     */
+    fun recordDiag(key: String, line: String, at: Long = System.nanoTime()) {
+        synchronized(lock) {
+            if (key == diagLastKey && at - diagLastAt < 500_000_000L) return
+            diagLastKey = key
+            diagLastAt = at
+            diagLines.addLast(line)
+            while (diagLines.size > 500) diagLines.removeFirst()
+        }
+    }
+
+    fun diagDump(): String = synchronized(lock) { diagLines.joinToString("\n") }
+
+    fun clearDiag() {
+        synchronized(lock) {
+            diagLines.clear()
+            diagLastKey = ""
+            diagLastAt = 0L
+        }
+    }
+
     /** 自动认边 is off: nothing it found may stay or come back; a manual side is not its business. */
     private fun clearAutoSideLocked() {
         autoSide = ""
@@ -500,8 +552,21 @@ class Session(
         // A VS result already in flight when the switch changed is not permission
         // to auto-select a side. This never resets clocks or changes the hold state.
         clearDisabledVSSideLocked()
-        if (f.scene == "vs" && !settings.preMatchSideRecognition) return
-        if (f.scene.isNotEmpty() && f.scene != "fight" && f.scene != "vs") {
+        // 只有决斗场本身（scene=fight）保留识别到的侧别；其余每一页默认作废：
+        // 结算、大厅、匹配、选人/禁人、开局/换人 VS，以及门闩认不出的空白页。
+        // VS 先清掉上一场留下的边，开局底栏（开了「开局/换人画面也认边」）或下一场对局
+        // 里的账号读法才是这一场的。手动左/右与「记住认边」不动。
+        // 对局中的「看不清」（替身在闪、自己的卡片压住标题条）不算换页：门闩此时仍把
+        // scene 报成 fight，所以不会一帧一帧地清。
+        val adoptable = f.scene == "fight" ||
+            // A VS frame only counts when the footer reading in this frame is fresh
+            // (pre-match recognition on); otherwise it is an old side and must go.
+            (f.scene == "vs" && settings.preMatchSideRecognition &&
+                (f.playerSide == "left" || f.playerSide == "right"))
+        if (!adoptable) {
+            // 开局 VS（这一场还没开始，或已经结束）先清掉上一场的边；对局中的 VS
+            // （单人死亡换人）不是新的一场，保留本场的边，等对局画面里再看。
+            if (f.scene == "vs" && isFighting) return
             autoSide = ""
             autoSideFromVS = false
             if (!manualSideLocked()) playerSideState = ""
@@ -616,6 +681,7 @@ class Session(
         val enter = settings.enterFightFrames.coerceAtLeast(1)
         val leave = settings.leaveFightFrames.coerceAtLeast(10)
         if (raw) {
+            noFightHoldSince = 0L
             leaveHits = 0
             fightHits++
             if (!isFighting && fightHits >= enter) isFighting = true
@@ -623,16 +689,31 @@ class Session(
             fightHits = 0
             if (isFighting) {
                 leaveHits++
-                if (leaveHits >= leave) {
-                    isFighting = false
-                    leftClock.reset()
-                    rightClock.reset()
-                    clearRoundOpeningLocked()
-                    syncLeft = false
-                    syncRight = false
-                }
+                if (leaveHits >= leave) endMatchLocked(rearmOnReturn = false)
             }
         }
+    }
+
+    /**
+     * 一场对局到此为止：时钟、回合基线、同步标记全部作废；[rearmOnReturn] 时由返回后的第一帧
+     * 重新建立豆排基线（画面曾经从我们手里消失过，不能把中间的掉豆算进去）。
+     * 自动认边（含开局/换人画面的底栏读法）只对这一场有效——下一场可能把我们放在另一边，
+     * 缓存留下来就再也不会有文字识别任务，认边状态也就一直停在上一场。
+     */
+    private fun endMatchLocked(rearmOnReturn: Boolean) {
+        noFightHoldSince = 0L
+        if (!isFighting) return
+        isFighting = false
+        leftClock.reset()
+        rightClock.reset()
+        clearRoundOpeningLocked()
+        syncLeft = false
+        syncRight = false
+        if (rearmOnReturn) holdFreeze = true
+        fightHits = 0
+        leaveHits = 0
+        // The manual side is the user's, not a recognition result, and is kept.
+        clearAutoSideLocked()
     }
 
     /** Go observeBeads: one usable fight frame; onFrame has already set the observation gap. */
@@ -800,6 +881,11 @@ class Session(
         /** Tag, caption and waiting word while both sides are timed without a side to single out. */
         const val BOTH_SIDES_TEXT = "两边计时"
         private const val ROUND_OPENING_MARKER_GAP_NANOS = 250_000_000L
+        /**
+         * 一页叫不出名字、又给不出战斗证据的「保持」最长持续多久。替身那一下的闪烁
+         * 167–400 ms，加上前后各一个采集间隔仍不到这个值；与 hudtext 的保持时限（2 s）同一口径。
+         */
+        private const val FIGHT_HOLD_TIMEOUT_NANOS = 2_000_000_000L
         /** Go nameDisplayTTL. */
         private const val NAME_DISPLAY_TTL_NANOS = 2_000_000_000L
     }

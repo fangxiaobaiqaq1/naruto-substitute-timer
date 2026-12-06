@@ -78,6 +78,8 @@ object FrameLoop {
     @Volatile private var lastResult: AnalysisResult? = null
     /** Analysis thread only: the session side last logged (a change is logged once). */
     private var loggedSide = ""
+    /** Analysis thread only: System.nanoTime of the last 认边诊断 line (0 = none yet). */
+    private var diagAt = 0L
 
     /**
      * Per analysis thread: staging copies for [analyzeViaBitmap] (dropped by a hardware-buffer
@@ -146,6 +148,36 @@ object FrameLoop {
     /** True while the loop started as [run] is still the current one. */
     private fun current(run: Long): Boolean = started.get() && generation.get() == run
 
+    /**
+     * 认边诊断（主界面「复制认边日志」）：自动认边时每 0.5 s 记一行画面快照，告诉我方未知
+     * 的那一把到底是「没读到」「没提交去读」「读了读不出来」还是「读到了被拒」。
+     * 只读，不改变任何识别行为。
+     */
+    private fun recordDiag(app: TimerApp, r: AnalysisResult, side: String) {
+        if (!app.settings.autoSideRecognition || app.settings.playerSide != "auto") return
+        val now = System.nanoTime()
+        if (now - diagAt < 500_000_000L) return
+        diagAt = now
+        val text = runCatching { NativeCore.textStatus() }.getOrNull()
+        val info = StringBuilder()
+        info.append("scene=").append(r.scene.ifEmpty { "-" })
+        info.append(" hold=").append(r.hold)
+        info.append(" fight=").append(r.fighting)
+        info.append(" 对局=").append(app.session.fighting)
+        info.append(" 边=").append(side.ifEmpty { "-" })
+        info.append(" 读数=").append(r.playerSide.ifEmpty { "-" })
+        if (r.playerName.isNotEmpty()) info.append("/").append(r.playerName)
+        info.append(" layout=").append(r.layoutProfile.ifEmpty { "-" })
+        info.append(" 文字=").append(text?.state ?: "none")
+        if (text != null && text.state == "unavailable") info.append("(").append(text.error.take(48)).append(")")
+        if (r.err != null) info.append(" err=").append(r.err.take(32))
+        app.session.recordDiag(
+            key = "${r.scene}|${r.hold}|${r.fighting}|${side}|${r.playerSide}|${text?.state}",
+            line = info.toString(),
+            at = now,
+        )
+    }
+
     private fun analysisLoop(app: TimerApp, run: Long) {
         val scratch = Scratch()
         var paceUntil = 0L
@@ -171,6 +203,7 @@ object FrameLoop {
                     // Account-text side detection runs only while the session still needs a side.
                     NativeCore.nativeSetTextRecognition(app.session.wantsTextRecognition())
                     val side = app.session.side
+                    recordDiag(app, result, side)
                     if (side != loggedSide) {
                         Log.i(TAG, "side: ${side.ifEmpty { "unknown" }} (${result.scene.ifEmpty { "-" }}, player ${result.playerSide.ifEmpty { "-" }})")
                         loggedSide = side

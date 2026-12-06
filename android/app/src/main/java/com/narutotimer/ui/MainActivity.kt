@@ -245,6 +245,15 @@ class MainActivity : Activity() {
         loopText = Ui.text(this, "", 13f, Ui.TEXT_2).also { Ui.add(status, it, 4f) }
         nativeText = Ui.text(this, "", 13f, Ui.TEXT_2).also { Ui.add(status, it, 4f) }
         appOpsText = Ui.text(this, "", 13f, Ui.TEXT_2).also { Ui.add(status, it, 4f) }
+        Ui.add(
+            status,
+            Ui.row(
+                this,
+                Ui.button(this, "复制认边日志") { copyDiag() },
+                Ui.button(this, "清空日志") { session.clearDiag(); toast("认边日志已清空") },
+            ),
+            10f,
+        )
         Ui.add(content, status, 12f)
 
         // 对局设置：最常用的设置不折叠。
@@ -977,6 +986,27 @@ class MainActivity : Activity() {
         val missing = IdentityStore.namesWithoutImage(settings.playerNames, identityLabels)
         identityText.text = "已导入 $mine 张 · 自动收集 $seen 张" + (if (fight > 0) " · 对局内 $fight 张" else "") +
             (if (missing.isNotEmpty() && mine > 0) "\n这些名字没有图片（仍可靠文字识别认边）：" + missing.joinToString("，") else "")
+    }
+
+    /**
+     * 把「自动认边」下的画面快照复制到剪贴板：某一局整场认不出边时，用它区分
+     * 没读到 / 没去读 / 读不出来 / 读到了被拒。
+     */
+    private fun copyDiag() {
+        val header = buildString {
+            append("v").append(BuildConfig.VERSION_NAME)
+            append(" 自动认边=").append(settings.autoSideRecognition)
+            append(" 我方=").append(settings.playerSide)
+            append(" 开局画面也认边=").append(settings.preMatchSideRecognition)
+            append(" 名字数=").append(settings.playerNames.size)
+            append(" 对局中=").append(session.fighting)
+            append(" 边=").append(session.side.ifEmpty { "-" })
+        }
+        val body = session.diagDump()
+        val clip = if (body.isEmpty()) "$header\n（暂无记录：先在自动认边下打一局）" else "$header\n$body"
+        getSystemService(ClipboardManager::class.java)
+            ?.setPrimaryClip(ClipData.newPlainText("认边日志", clip))
+        toast("已复制认边日志（${clip.lines().size} 行）")
     }
 
     /**
