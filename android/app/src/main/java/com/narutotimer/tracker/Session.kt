@@ -77,6 +77,9 @@ class Session(
     }
     private var autoSide = ""
     private var autoSideFromVS = false
+    private var autoSideStale = false
+    private var autoScene = ""
+    private var noFightHoldSince = 0L
     private var leftNinja = ""
     private var rightNinja = ""
     private var leftNinjaCandidate = ""
@@ -138,11 +141,12 @@ class Session(
 
     /**
      * Whether the native account-text reader (nt/hudtext.h) should run: only with 自动认边 on, no
-     * manual side, and only while 我方 is unknown. Once a side is known it stays until a non-fight,
-     * non-VS page (Go maybeAutoSide), so reading on would only cost CPU.
+     * manual side, and while 我方 is unknown or marked stale after a >= 2 s non-fight hold so a
+     * fast rematch without an explicit end-scene template can re-verify the side on HUD return.
      */
     fun wantsTextRecognition(): Boolean = synchronized(lock) {
-        settings.autoSideRecognition && settings.playerSide == "auto" && effectiveSideLocked().isEmpty()
+        settings.autoSideRecognition && settings.playerSide == "auto" &&
+            (effectiveSideLocked().isEmpty() || autoSideStale)
     }
 
     /** Go session.captureOnce (internal/ui/run.go), step for step. */
@@ -193,10 +197,15 @@ class Session(
                     inheritOnReturn = f.scene == "vs" && isFighting
                     holdFreeze = true
                 }
+                if (expireNoFightHoldLocked(f)) {
+                    bump()
+                    return
+                }
                 maybeAutoSideLocked(f)
                 bump()
                 return
             }
+            noFightHoldSince = 0L
 
             if (f.fighting && f.layoutProfile.isNotEmpty()) {
                 if (layoutProfile.isNotEmpty() && layoutProfile != f.layoutProfile) {
@@ -205,11 +214,13 @@ class Session(
                     rightClock.reset()
                     isFighting = false
                     holdFreeze = false
+                    inheritOnReturn = false
                     clearRoundOpeningLocked()
                     fightHits = 0
                     leaveHits = 0
                     syncLeft = false
                     syncRight = false
+                    clearAutoSideLocked()
                 }
                 layoutProfile = f.layoutProfile
             }
@@ -232,7 +243,10 @@ class Session(
      * cadence chain the same way (ObservationCadence.Next without a capture time).
      */
     fun onCaptureStart() {
-        synchronized(lock) { cadence.next(0L, 0L) }
+        synchronized(lock) {
+            cadence.next(0L, 0L)
+            noFightHoldSince = 0L
+        }
     }
 
     /**
@@ -402,10 +416,12 @@ class Session(
 
     fun applySettings(names: List<String>, ninjaQuery: String, sideMode: String, remember: Boolean) {
         synchronized(lock) {
-            settings.playerNames = names
+            val trimmed = names.map { it.trim() }.filter { it.isNotEmpty() }
+            if (trimmed != settings.playerNames) clearAutoSideLocked()
+            settings.playerNames = trimmed
             settings.ninjaQuery = GoText.trimSpace(ninjaQuery)
             settings.rememberSide = remember
-            playerNamesSink(names)
+            playerNamesSink(trimmed)
             selectSideMode(sideMode)
             if (!remember && sideMode.lowercase() !in setOf("left", "右", "right", "左", "左边", "右边")) {
                 settings.playerSide = "auto"
@@ -475,6 +491,7 @@ class Session(
     private fun clearAutoSideLocked() {
         autoSide = ""
         autoSideFromVS = false
+        autoSideStale = false
         if (!manualSideLocked()) playerSideState = ""
     }
 
@@ -485,13 +502,58 @@ class Session(
         if (settings.preMatchSideRecognition || !autoSideFromVS) return false
         autoSide = ""
         autoSideFromVS = false
+        autoSideStale = false
         if (!manualSideLocked()) playerSideState = ""
+        return true
+    }
+
+    /**
+     * Ends a match stuck in an unrecognized non-fight hold (e.g. an unindexed game mode menu,
+     * sparring room, home screen, or punch-hole page without a matching end template where Gated
+     * retains sticky scene="fight" with hold=true, fighting=false) after [FIGHT_HOLD_EXIT_NANOS],
+     * once no substitute countdown is still ticking. Explicit hold scenes (VS), blank cinematic
+     * fades, and capture errors do not count toward this timeout.
+     */
+    private fun expireNoFightHoldLocked(f: AnalysisResult): Boolean {
+        val at = f.capturedAtNanos
+        if (!isFighting || f.err != null || !f.hold || f.fighting ||
+            isHoldScene(f.scene) || f.scene == "blank" || at <= 0L) {
+            noFightHoldSince = 0L
+            return false
+        }
+        if (noFightHoldSince == 0L || at < noFightHoldSince) {
+            noFightHoldSince = at
+            return false
+        }
+        val elapsed = at - noFightHoldSince
+        if (elapsed >= SIDE_RECHECK_HOLD_NANOS && autoSide.isNotEmpty()) {
+            autoSideStale = true
+        }
+        if (elapsed < FIGHT_HOLD_EXIT_NANOS) return false
+        if (leftClock.latestRemaining(at).isNotEmpty() || rightClock.latestRemaining(at).isNotEmpty()) {
+            return false
+        }
+        noFightHoldSince = 0L
+        isFighting = false
+        holdFreeze = false
+        inheritOnReturn = false
+        clearRoundOpeningLocked()
+        leftClock.reset()
+        rightClock.reset()
+        fightHits = 0
+        leaveHits = 0
+        syncLeft = false
+        syncRight = false
+        autoScene = f.scene
+        clearAutoSideLocked()
         return true
     }
 
     /** Go maybeAutoSide. */
     private fun maybeAutoSideLocked(f: AnalysisResult) {
         if (f.err != null) return
+        val prevScene = autoScene
+        autoScene = f.scene
         // Off: account images (identity) may still report a side; it is not wanted.
         if (!settings.autoSideRecognition) {
             clearAutoSideLocked()
@@ -501,10 +563,11 @@ class Session(
         // to auto-select a side. This never resets clocks or changes the hold state.
         clearDisabledVSSideLocked()
         if (f.scene == "vs" && !settings.preMatchSideRecognition) return
-        if (f.scene.isNotEmpty() && f.scene != "fight" && f.scene != "vs") {
-            autoSide = ""
-            autoSideFromVS = false
-            if (!manualSideLocked()) playerSideState = ""
+        if (f.scene == "vs" && !isFighting && autoSideFromVS && prevScene != "vs") {
+            clearAutoSideLocked()
+        }
+        if (f.scene.isNotEmpty() && f.scene != "fight" && f.scene != "vs" && f.scene != "blank") {
+            clearAutoSideLocked()
             return
         }
         if (f.playerSide != "left" && f.playerSide != "right") return
@@ -516,6 +579,7 @@ class Session(
         // Remembered under a manual lock so switching back to auto applies at once.
         autoSide = f.playerSide
         autoSideFromVS = f.scene == "vs"
+        autoSideStale = false
         if (!manualSideLocked()) playerSideState = f.playerSide
     }
 
@@ -625,11 +689,13 @@ class Session(
                 leaveHits++
                 if (leaveHits >= leave) {
                     isFighting = false
+                    noFightHoldSince = 0L
                     leftClock.reset()
                     rightClock.reset()
                     clearRoundOpeningLocked()
                     syncLeft = false
                     syncRight = false
+                    clearAutoSideLocked()
                 }
             }
         }
@@ -802,5 +868,9 @@ class Session(
         private const val ROUND_OPENING_MARKER_GAP_NANOS = 250_000_000L
         /** Go nameDisplayTTL. */
         private const val NAME_DISPLAY_TTL_NANOS = 2_000_000_000L
+        /** Re-arm battle OCR after a >= 2 s non-fight hold without clearing side or clocks. */
+        private const val SIDE_RECHECK_HOLD_NANOS = 2_000_000_000L
+        /** Go fightHoldExitDelay. */
+        private const val FIGHT_HOLD_EXIT_NANOS = 8_000_000_000L
     }
 }

@@ -192,11 +192,12 @@ android/
 - 只取账号，不认忍者名（安卓忍者名仍走模板/头像）。认边规则与 Go 相同（`hudtext::DecideSide`）：「我的名字」只在一侧
   → 我方在那一侧；自己的名字被挡住时，只有一侧读出完整的、不是我的名字的账号 → 那是对面，我方在另一侧
   （「我的名字」填错时可能认错边，两端一样）。与 Go 的差别（卡片挡住行尾、头像挡住账号末尾、装饰字、
-  保持期间留读法、时限 4 s）见 nt/hudtext.h 开头。
+  保持期间留读法、宽屏血条 `HUDRowOffset` 水平微移不打断同带在飞识别、时限 6 s 且超时保留首票字形证据）见 nt/hudtext.h 开头。
 - 线程：`hudtext::Worker` 一个常驻线程，一次一个任务（每个任务另起 1 个线程分行）；模型第一次需要时从 AssetManager
   读，空闲 20 s 释放（`nativeReleaseTextModel` 立即释放）。分析线程只做裁条、像素签名和字形核验，从不等待识别。
 - Kotlin 每帧（以及 `FrameLoop.start` 时）`nativeSetTextRecognition(session.wantsTextRecognition())`：只在
-  `Settings.autoSideRecognition`（「自动」，安卓默认关）开着、没有手动选边且我方未知时读。
+  `Settings.autoSideRecognition`（「自动」，安卓默认关）开着、没有手动选边，且我方未知或对局内非显式保持（≥ 2 s）后标记待复核时读。
+  自动认出的侧别只属于当场对局：开局进入 `VS`（`!fighting`）、切场布局变更、修改「我的名字」、显式离场（连续 10 帧结束页）或未知非战斗保持满 8 s（且无进行中的替身倒计时）时清空；画面黑场过渡（`blank`）与局内死亡换人 `VS`（`fighting`）保持不清空。
 - 可选 `Settings.preMatchSideRecognition` / `config.UI.PreMatchSideRecognition`（默认 false）：JNI `nativeSetPreMatchSideRecognition(on)`（`(Z)V`，安卓传 `Settings.preMatchSideActive` = 自动认边开着且本开关开着）同步到 `hudtext::Engine::SetPreMatchSideRecognition` 与 `Gated` 的 VS 图片认边开关。它独立于战斗顶部 OCR；只在已确认 `scene == "vs"` 读取底部账号，三人开局和单人死亡换人均使用相同底栏，不新增开局事件、不修改 Hold/SideClock。新任务绑定配置账号快照，只允许完整我方账号三视图至少两票、两次不同采集时间、当前整条底部账号 ROI 的白字签名（不能用只覆盖短账号的局部 proof，否则追加后缀仍会误认）；不凭陌生装饰词反推对方，不用部分前缀。底部 ROI 使用 960×540 参考的左右/底部锚点（左 `.11,.905,.08,.05`，右 `.828,.905,.085,.05`）；不跟随战斗豆/头像校准。
 - `engine::Engine::NeedsAnalysis(TimeNs)` 默认 false，`hudtext::Engine` 在启停/账号变化、异步完成、确认/重试到期时要求重分析。`DedupedAnalysis` 此时不复用旧识别，但交付层的像素指纹和 `Duplicate` 不变；可出现 `Reused=false && Duplicate=true`，不能因此给豆变化增加确认票。关闭 VS 开关要使缓存输出失效，不能以重建 Pipeline/ResetDelivery 冒充新采集。Session 的自动侧别缓存须记录是否来自 VS；关闭开关立即清除该来源的缓存，保留战斗来源与手动侧别，不重置时钟。
 

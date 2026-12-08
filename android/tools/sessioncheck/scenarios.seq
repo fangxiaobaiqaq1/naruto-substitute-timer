@@ -332,3 +332,45 @@ f fight=0 scene=result profile= beads=none
 report
 f x9 fight=0 scene=result profile= beads=none
 report
+
+== auto-side: layout switch starts a new match and clears previous auto side
+set side=auto names=鸣人
+f x2 beads=4/4 ps=left pn=鸣人 profile=duel
+report
+f x2 beads=4/4 profile=camp
+report
+
+== auto-side: opening VS keeps recognized side across VS fade and blank, death-swap VS keeps side, new opening VS clears abandoned VS side
+set side=auto names=鸣人 pre=1
+f fight=0 hold=1 scene=vs ps=left pn=鸣人 profile= beads=none
+f fight=0 hold=1 scene=vs profile= beads=none
+f fight=0 hold=1 scene=blank profile= beads=none
+f x2 beads=4/4
+report
+f x2 fight=0 hold=1 scene=vs profile= beads=none
+report
+f x10 fight=0 scene=result profile= beads=none
+report
+f fight=0 hold=1 scene=vs ps=left pn=鸣人 profile= beads=none
+f fight=0 hold=1 scene= profile= beads=none
+report
+f fight=0 hold=1 scene=vs profile= beads=none
+report
+f fight=0 hold=1 scene=vs ps=right pn=鸣人 profile= beads=none
+f fight=0 hold=1 scene=vs profile= beads=none
+report
+
+== auto-side: 8 s unrecognized non-fight hold waits for active clock, then exits match and clears auto side
+set side=auto names=鸣人
+f x3 beads=4/4 ps=left pn=鸣人
+f x2 beads=4/3
+f x18 +500 fight=0 hold=1 scene=fight beads=none
+report
+f x14 +500 fight=0 hold=1 scene=fight beads=none
+report
+
+== auto-side: long blank cinematic hold past 8 s keeps match and auto side
+set side=auto names=鸣人
+f x2 beads=4/4 ps=left pn=鸣人
+f x20 +500 fight=0 hold=1 scene=blank beads=none
+report

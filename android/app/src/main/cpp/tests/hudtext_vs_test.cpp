@@ -297,6 +297,77 @@ void pause() {
     eng.AnalyzeAt(&img, base + 2017 * Millisecond);
     check(!eng.NeedsAnalysis(base + 2032 * Millisecond), "expired pause sleeps after discarding evidence");
 }
+
+void wideBattleRowOffsetAndTimeout(const std::string& repo) {
+    RGBA wide;
+    check(loadFrame(repo + "/inbox/regressions/wide-overlay-beans-20261009.png", wide), "required wide battle fixture");
+    check(wide.Bounds().Dx() == 1024 && wide.Bounds().Dy() == 461, "20:9 wide battle geometry");
+    // 1) 3 px horizontal shift of only the left red health-bar cap (y in [35, 43)): keeps all
+    //    eight beads readable (Fighting=true) while shifting NameLayout::Regions horizontally.
+    // 2) Full health-bar flash (y in [35, 43) greyed): drops HUDRowOffset to 0 and enters Hold,
+    //    exercising pauseText when the bar is covered mid-fight.
+    // Neither touches the title strip (y in [9, 34)).
+    RGBA jitter = wide.Clone();
+    for (int y = 35; y < 43; ++y)
+        for (int x = 260; x >= 95; --x) jitter.SetRGBA(x, y, wide.RGBAAt(x - 3, y));
+    RGBA flash = wide.Clone();
+    for (int y = 35; y < 43; ++y)
+        for (int x = 100; x < 260; ++x) flash.SetRGBA(x, y, Color{64, 64, 64, 255});
+    std::array<Rect, 2> rWide, rJitter, rFlash;
+    const hudtext::NameLayout layout(config::Default().Layout);
+    check(layout.Regions(&wide, "duel", rWide) && layout.Regions(&jitter, "duel", rJitter) &&
+          layout.Regions(&flash, "duel", rFlash), "wide duel HUD regions");
+    check(rJitter[0].Min.X == rWide[0].Min.X + 3 && rJitter[0].Min.Y == rWide[0].Min.Y && rJitter[0].Max.Y == rWide[0].Max.Y,
+          "health-bar edge jitter shifts left battle ROI horizontally by 3 px");
+    check(rFlash[0].Min.X != rWide[0].Min.X && rFlash[0].Min.Y == rWide[0].Min.Y && rFlash[0].Max.Y == rWide[0].Max.Y,
+          "health-bar occlusion drops left battle ROI offset horizontally");
+
+    config::Config cfg = config::Default();
+    cfg.UI.PlayerNames = {"白方小"};
+    frame::Pipeline p(cfg, true);
+    check(p.Ok(), "wide battle pipeline: " + p.Error());
+    identity::SetMineNames({"白方小"});
+
+    std::atomic<bool> entered1{false}, release1{false};
+    p.Text()->OnRead = [&](TimeNs, const auto&, double) {
+        entered1 = true;
+        while (!release1.load()) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    };
+    check(p.Analyze(&wide, base, base, frame::MethodBuffer).Res.Fighting, "wide fixture enters duel fight");
+    signalled(entered1);
+    auto mid = p.Analyze(&jitter, base + 16 * Millisecond, base + 16 * Millisecond, frame::MethodBuffer);
+    check(mid.Res.Fighting && mid.Res.PlayerSide.empty() && mid.Res.TextStatus == "reading",
+          "horizontal HUDRowOffset shift keeps in-flight battle OCR alive");
+    release1 = true;
+    idle();
+    p.Text()->OnRead = nullptr;
+    auto vote1 = p.Analyze(&jitter, base + 32 * Millisecond, base + 32 * Millisecond, frame::MethodBuffer);
+    check(vote1.Res.Fighting && vote1.Res.PlayerSide.empty(), "first battle vote consumed across shifted ROI");
+    auto held = p.Analyze(&flash, base + 48 * Millisecond, base + 48 * Millisecond, frame::MethodBuffer);
+    check(held.Hold && !held.Res.Fighting, "health-bar flash enters fight hold without dropping first vote");
+
+    std::atomic<bool> entered2{false}, release2{false};
+    p.Text()->OnRead = [&](TimeNs, const auto&, double) {
+        entered2 = true;
+        while (!release2.load()) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    };
+    check(p.Analyze(&wide, base + 450 * Millisecond, base + 450 * Millisecond, frame::MethodBuffer).Res.TextStatus == "reading",
+          "second battle OCR job starts after hold");
+    signalled(entered2);
+    std::this_thread::sleep_for(std::chrono::nanoseconds(hudtext::jobTimeout + 10 * Millisecond));
+    auto timedOut = p.Analyze(&jitter, base + 466 * Millisecond, base + 466 * Millisecond, frame::MethodBuffer);
+    check(timedOut.Res.TextStatus == "unavailable" && timedOut.Res.PlayerSide.empty(), "battle timeout enters backoff");
+    release2 = true;
+    idle();
+    p.Text()->OnRead = nullptr;
+
+    p.Analyze(&jitter, base + 5466 * Millisecond, base + 5466 * Millisecond, frame::MethodBuffer);
+    idle();
+    auto confirmed = p.Analyze(&wide, base + 5482 * Millisecond, base + 5482 * Millisecond, frame::MethodBuffer);
+    check(confirmed.Res.PlayerSide == "left" && confirmed.Res.PlayerName == "白方小",
+          "first vote survived HUDRowOffset jitter, hold, and timeout to confirm on one post-backoff read");
+    std::printf("PASS wide battle HUDRowOffset jitter + hold + timeout first-vote preservation\n");
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -325,6 +396,7 @@ int main(int argc, char** argv) {
         }
     }
     pause();
+    wideBattleRowOffsetAndTimeout(repo);
     idle();
     std::printf("PASS hudtext_vs_test: %d assertions (real OCR/PNG + explicit scheduler unit tests)\n", checks);
 }

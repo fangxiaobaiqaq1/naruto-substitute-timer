@@ -233,6 +233,7 @@ func TestSessionCheck(t *testing.T) {
 	var next frame.Frame
 	var name, side, query string
 	var names []string
+	var pre bool
 	var reports int
 	var ms int64
 	var seq uint64
@@ -246,6 +247,7 @@ func TestSessionCheck(t *testing.T) {
 			}
 			s.cfg.UI.PlayerNames = names
 			s.cfg.UI.NinjaQuery = query
+			s.cfg.UI.PreMatchSideRecognition = pre
 			s.provider = func() frame.Frame { return next }
 		}
 		return s
@@ -261,7 +263,7 @@ func TestSessionCheck(t *testing.T) {
 		case "==":
 			name = strings.TrimSpace(strings.TrimPrefix(line, "=="))
 			reports, ms, s = 0, 0, nil
-			side, query, names = "left", "", nil
+			side, query, names, pre = "left", "", nil, false
 		case "set":
 			for _, tok := range tokens[1:] {
 				k, v, _ := strings.Cut(tok, "=")
@@ -272,6 +274,8 @@ func TestSessionCheck(t *testing.T) {
 					names = strings.Split(v, "|")
 				case "ninja":
 					query = v
+				case "pre":
+					pre = v == "1"
 				default:
 					t.Fatalf("unknown setting %s", k)
 				}
@@ -314,6 +318,7 @@ func TestSessionCheck(t *testing.T) {
 			// Android FrameLoop start. Go has no capture restart; its outages arrive as failed
 			// captures, whose cadence effect is exactly this: the chain is broken.
 			current().cadence.Next(time.Time{}, 0)
+			current().noFightHoldSince = time.Time{}
 		case "report":
 			reports++
 			out.WriteString(scReport(current(), name, reports, ms, at(ms)) + "\n")

@@ -220,6 +220,17 @@ RGBA opaqueCrop(const RGBA* img, const Rect& r) {
     return crop;
 }
 
+// Wide-screen battle ROIs shift horizontally with HUDRowOffset when the red HP bar edge
+// moves, flashes or drops low during combat. Vertical placement comes from ContentArea /
+// calibration; GlyphEvidence validates actual characters in absolute frame coordinates.
+bool sameBattleBand(const std::array<Rect, 2>& a, const std::array<Rect, 2>& b) {
+    for (size_t i = 0; i < 2; ++i) {
+        if (a[i].Empty() || b[i].Empty()) return false;
+        if (a[i].Min.Y != b[i].Min.Y || a[i].Max.Y != b[i].Max.Y) return false;
+    }
+    return true;
+}
+
 }  // namespace
 
 // One OCR job (Go Engine.read for the accounts): the three treatments of both strips, the
@@ -293,9 +304,7 @@ Engine::~Engine() {
     if (cancel_ != nullptr) cancel_->store(true);  // a running job for this engine is no longer wanted
 }
 
-void Engine::invalidate() {
-    // Detach the old mailbox as well as cancelling: a late task cannot publish into
-    // a new generation or keep a static screen busy forever after disable/rename.
+void Engine::cancelInFlight() {
     if (cancel_ != nullptr) cancel_->store(true);
     cancel_.reset();
     busy_ = false;
@@ -303,11 +312,17 @@ void Engine::invalidate() {
     mailbox_ = std::make_shared<Mailbox>();
     heldCompletion_.reset();
     pollOCR_ = false;
+    nextAt_ = 0;
+}
+
+void Engine::invalidate() {
+    // Detach the old mailbox as well as cancelling: a late task cannot publish into
+    // a new generation or keep a static screen busy forever after disable/rename.
+    cancelInFlight();
     reported_ = false;
     generation_++;
     haveKey_ = false;
     sides_ = {};
-    nextAt_ = 0;
     pausedAt_ = 0;
 }
 
@@ -410,7 +425,8 @@ bool Engine::pauseText(const RGBA* img, const engine::Result& res, TimeNs at) {
     if (pausedAt_ != 0 && at - pausedAt_ > textPauseTTL) return false;
     std::array<Rect, 2> regions;
     if (!layout_.Regions(img, res.LayoutProfile, regions)) return false;
-    if (key_.bounds != img->Bounds() || key_.regions != regions || key_.profile != res.LayoutProfile) return false;
+    if (key_.bounds != img->Bounds() || key_.profile != res.LayoutProfile) return false;
+    if (key_.regions != regions && (key_.profile == "vs" || !sameBattleBand(key_.regions, regions))) return false;
     if (pausedAt_ == 0) pausedAt_ = at;
     std::array<uint64_t, 2> signatures{};
     std::array<int, 2> white{};
@@ -423,12 +439,13 @@ void Engine::validateTextPixels(const RGBA* img, const std::array<Rect, 2>& regi
     for (size_t i = 0; i < 2; ++i) {
         signatures[i] = Lettering(*img, regions[i], white[i]);
         Side& s = sides_[i];
-        const bool changed = signatures[i] != s.signature;
+        const bool changed = regions[i] != s.signatureRegion || signatures[i] != s.signature;
         if ((s.accountProof != nullptr && !s.accountProof->Matches(img)) || (s.accountProof == nullptr && changed)) {
             s.account = ValueState{};
             s.accountProof = nullptr;
         }
         s.signature = signatures[i];
+        s.signatureRegion = regions[i];
     }
 }
 
@@ -453,8 +470,9 @@ engine::Result Engine::AnalyzeAt(const RGBA* img, TimeNs at) {
     }
     lastAt_ = at;
     // A job past its time is cancelled and counts as a backend failure (Go: 3 s context).
+    // Pending first-vote evidence stays bound to its glyph proof across the retry backoff.
     if (busy_ && cancel_ != nullptr && NowNs() - busySince_ > jobTimeout && !cancel_->load()) {
-        invalidate();
+        cancelInFlight();
         backendFailed(at, "识别超时");
     }
     const bool vs = cfg_.UI.PreMatchSideRecognition && res.Scene == "vs" && !names.empty();
@@ -488,12 +506,15 @@ engine::Result Engine::AnalyzeAt(const RGBA* img, TimeNs at) {
     if (pausedAt_ != 0 && at - pausedAt_ > textPauseTTL) invalidate();
     pausedAt_ = 0;
     Key key{img->Bounds(), regions, profile};
-    if (!haveKey_ || key_ != key) {
+    if (!haveKey_ || key_.bounds != key.bounds || key_.profile != key.profile ||
+        (key_.regions != key.regions && (key.profile == "vs" || !sameBattleBand(key_.regions, key.regions)))) {
         invalidate();
         key_ = key;
         haveKey_ = true;
         std::lock_guard<std::mutex> lock(statusMu_);
         status_ = "waiting";
+    } else {
+        key_.regions = key.regions;
     }
     std::array<uint64_t, 2> signatures{};
     std::array<int, 2> white{};
@@ -505,8 +526,10 @@ engine::Result Engine::AnalyzeAt(const RGBA* img, TimeNs at) {
         if (!done->err.empty()) {
             // Backend health outlives scene generations; only text evidence is stale.
             backendFailed(at, done->err);
-        } else if (done->generation == generation_ && done->bounds == key_.bounds && done->regions == key_.regions &&
-                   done->profile == key_.profile && done->names == names &&
+        } else if (done->generation == generation_ && done->bounds == key_.bounds &&
+                   done->profile == key_.profile &&
+                   (done->regions == key_.regions || (key_.profile != "vs" && sameBattleBand(done->regions, key_.regions))) &&
+                   done->names == names &&
                    at - done->at >= 0 && at - done->at <= resultMaxAge) {
             {
                 std::lock_guard<std::mutex> lock(statusMu_);
@@ -516,7 +539,7 @@ engine::Result Engine::AnalyzeAt(const RGBA* img, TimeNs at) {
             retryAt_ = 0;
             std::string note;
             for (size_t i = 0; i < 2; ++i) {
-                const bool unchanged = signatures[i] == done->signatures[i];
+                const bool unchanged = regions[i] == done->regions[i] && signatures[i] == done->signatures[i];
                 ObserveBound(sides_[i].account, sides_[i].accountProof, done->values[i], done->proofs[i], img, done->at, unchanged);
                 note += std::string(i == 0 ? " L" : " R") + (done->values[i].empty() ? "-" : done->proofs[i] != nullptr ? "+" : "?") +
                         (sides_[i].account.accepted.empty() ? "" : "=");

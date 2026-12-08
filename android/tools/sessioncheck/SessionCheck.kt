@@ -175,6 +175,7 @@ fun main(args: Array<String>) {
                     "side" -> settings!!.also { it.playerSide = v; it.autoSideRecognition = v == "auto" }
                     "names" -> settings!!.playerNames = v.split('|')
                     "ninja" -> settings!!.ninjaQuery = v
+                    "pre" -> settings!!.preMatchSideRecognition = v == "1"
                     else -> error("unknown setting $k")
                 }
             }

@@ -158,6 +158,25 @@ private fun sourceRules(vs: AnalysisResult) {
     replaced.onFrame(battle)
     replacedSettings.preMatchSideRecognition = false
     verify(replaced.side == "left", "new battle-origin identity supersedes VS provenance")
+
+    // Saving unchanged names keeps autoSide; renaming clears it; >= 2 s non-fight hold re-arms
+    // battle OCR without flickering side, and >= 8 s without active clocks exits and clears side.
+    replaced.applySettings(listOf("白方小"), "", "auto", true)
+    verify(replaced.side == "left" && !replaced.wantsTextRecognition(), "unchanged names keep side and keep battle OCR off")
+    replaced.applySettings(listOf("路人甲"), "", "auto", true)
+    verify(replaced.side.isEmpty() && replaced.wantsTextRecognition(), "changing playerNames clears stale autoSide")
+    replaced.applySettings(listOf("白方小"), "", "auto", true)
+    val t0 = battle.capturedAtNanos
+    replaced.onFrame(battle.copy(capturedAtNanos = t0 + 16_000_000L))
+    verify(replaced.fighting && replaced.side == "left" && !replaced.wantsTextRecognition(), "battle side recognized")
+    val stickyHold = battle.copy(fighting = false, hold = true, uncertain = true, playerSide = "", playerName = "")
+    replaced.onFrame(stickyHold.copy(capturedAtNanos = t0 + 100_000_000L))
+    replaced.onFrame(stickyHold.copy(capturedAtNanos = t0 + 2_200_000_000L))
+    verify(replaced.fighting && replaced.side == "left" && replaced.wantsTextRecognition(),
+        "2 s non-fight hold re-arms battle OCR for fast rematches without dropping current side")
+    replaced.onFrame(stickyHold.copy(capturedAtNanos = t0 + 8_200_000_000L))
+    verify(!replaced.fighting && replaced.side.isEmpty() && replaced.wantsTextRecognition(),
+        "8 s unrecognized non-fight hold without active clocks ends match and clears autoSide")
 }
 
 private fun swapClock(ordinary: VSPixels, opening: VSPixels, swap: VSPixels) {
