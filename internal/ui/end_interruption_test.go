@@ -71,3 +71,39 @@ func TestExitRejectsRepeatedTimestampButAcceptsStaticPage(t *testing.T) {
 		t.Fatal("fresh captures of static result cannot exit")
 	}
 }
+
+func TestUnrecognizedNonFightHoldWaitsForClockThenExitsAndClearsAutoSide(t *testing.T) {
+	at := time.Unix(1700000000, 0)
+	var frames []frame.Frame
+	frames = append(frames,
+		frame.Frame{Fighting: true, Scene: "fight", LayoutProfile: "duel", Beads: testBeads(4, 4), PlayerSide: "left", PlayerName: "鸣人", CapturedAt: at},
+		frame.Frame{Fighting: true, Scene: "fight", LayoutProfile: "duel", Beads: testBeads(4, 3), CapturedAt: at.Add(20 * time.Millisecond)},
+		frame.Frame{Fighting: true, Scene: "fight", LayoutProfile: "duel", Beads: testBeads(4, 3), CapturedAt: at.Add(40 * time.Millisecond)},
+	)
+	for i := 1; i <= 32; i++ {
+		frames = append(frames, frame.Frame{
+			Hold:       true,
+			Scene:      "fight",
+			CapturedAt: at.Add(40*time.Millisecond + time.Duration(i)*500*time.Millisecond),
+		})
+	}
+	s := testSession(frames)
+	s.cfg.UI.PlayerSide = "auto"
+	s.cfg.UI.PlayerNames = []string{"鸣人"}
+	s.side = ""
+	for i := 0; i < 3+18; i++ {
+		s.captureOnce()
+	}
+	// 9.0 s into sticky hold: past 8 s, but the 15 s right countdown is still running.
+	if !s.fighting || s.side != "left" || len(s.right.LatestRemaining(at.Add(9040*time.Millisecond))) == 0 {
+		t.Fatalf("9 s hold dropped active countdown or side early: fighting=%v side=%q", s.fighting, s.side)
+	}
+	for i := 3 + 18; i < len(frames); i++ {
+		s.captureOnce()
+	}
+	// 16.0 s into sticky hold: countdown has expired and >= 8 s unbroken non-fight hold elapsed.
+	if s.fighting || s.side != "" || s.autoIdentity.Side != "" || s.right.EventCount() != 0 {
+		t.Fatalf("expired sticky hold kept stale match/side: fighting=%v side=%q cached=%q events=%d",
+			s.fighting, s.side, s.autoIdentity.Side, s.right.EventCount())
+	}
+}

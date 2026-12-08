@@ -104,6 +104,8 @@ type session struct {
 	autoIdentity        identity.Readout
 	autoIdentityAt      time.Time
 	autoIdentityFromVS  bool
+	autoScene           string
+	noFightHoldSince    time.Time
 	myName              string
 	oppName             string
 	leftNinja           string
@@ -846,20 +848,27 @@ func (s *session) captureOnce() {
 			s.inheritOnReturn = f.Scene == "vs" && s.fighting
 			s.holdFreeze = true
 		}
+		if s.expireNoFightHold(f) {
+			s.mu.Unlock()
+			s.refreshOverlay()
+			return
+		}
 		s.maybeAutoSide(f)
 		s.mu.Unlock()
 		s.refreshOverlay()
 		return
 	}
+	s.noFightHoldSince = time.Time{}
 	if f.Fighting && f.LayoutProfile != "" {
 		if s.layoutProfile != "" && s.layoutProfile != f.LayoutProfile {
 			// Different HUDs belong to different matches, never a bean drop.
 			s.left.Reset()
 			s.right.Reset()
-			s.fighting, s.holdFreeze = false, false
+			s.fighting, s.holdFreeze, s.inheritOnReturn = false, false, false
 			s.clearRoundOpening()
 			s.fightHits, s.leaveHits = 0, 0
 			s.syncLeft, s.syncRight = false, false
+			s.clearAutoIdentity()
 		}
 		s.layoutProfile = f.LayoutProfile
 	}
@@ -1114,10 +1123,12 @@ func (s *session) applyFight(raw bool) {
 		s.leaveHits++
 		if s.leaveHits >= leaveN {
 			s.fighting = false
+			s.noFightHoldSince = time.Time{}
 			s.clearRoundOpening()
 			s.left.Reset()
 			s.right.Reset()
 			s.syncLeft, s.syncRight = false, false
+			s.clearAutoIdentity()
 		}
 	}
 }
@@ -1182,16 +1193,59 @@ func isEndScene(ends []string, scene string) bool {
 	return false
 }
 
+const fightHoldExitDelay = 8 * time.Second
+
+// expireNoFightHold ends a match stuck in an unrecognized non-fight hold (e.g.
+// an unindexed game mode menu, room, or desktop where Gated retains sticky
+// scene="fight" with Hold=true, Fighting=false) after fightHoldExitDelay, once
+// no substitute countdown is still ticking. Explicit hold scenes (VS/character
+// swap), blank cinematic fades, and capture errors do not count toward this
+// timeout.
+func (s *session) expireNoFightHold(f frame.Frame) bool {
+	if !s.fighting || f.Err != nil || !f.Hold || f.Fighting ||
+		isHoldScene(s.cfg.Scene.HoldScenes, f.Scene) || f.Scene == "blank" || f.CapturedAt.IsZero() {
+		s.noFightHoldSince = time.Time{}
+		return false
+	}
+	if s.noFightHoldSince.IsZero() || f.CapturedAt.Before(s.noFightHoldSince) {
+		s.noFightHoldSince = f.CapturedAt
+		return false
+	}
+	if f.CapturedAt.Sub(s.noFightHoldSince) < fightHoldExitDelay {
+		return false
+	}
+	if len(s.left.LatestRemaining(f.CapturedAt)) > 0 || len(s.right.LatestRemaining(f.CapturedAt)) > 0 {
+		return false
+	}
+	s.noFightHoldSince = time.Time{}
+	s.fighting = false
+	s.holdFreeze = false
+	s.inheritOnReturn = false
+	s.clearRoundOpening()
+	s.left.Reset()
+	s.right.Reset()
+	s.fightHits, s.leaveHits = 0, 0
+	s.syncLeft, s.syncRight = false, false
+	s.autoScene = f.Scene
+	s.clearAutoIdentity()
+	return true
+}
+
 func (s *session) maybeAutoSide(f frame.Frame) {
 	if f.Err != nil {
 		return
 	}
+	prevScene := s.autoScene
+	s.autoScene = f.Scene
 	// A VS result may already be in flight when the user disables the option.
 	// Reject it before caching identity as well as before changing the live side.
 	if f.Scene == "vs" && !s.cfg.UI.PreMatchSideRecognition {
 		return
 	}
-	if f.Scene != "" && f.Scene != "fight" && f.Scene != "vs" {
+	if f.Scene == "vs" && !s.fighting && s.autoIdentityFromVS && prevScene != "vs" {
+		s.clearAutoIdentity()
+	}
+	if f.Scene != "" && f.Scene != "fight" && f.Scene != "vs" && f.Scene != "blank" {
 		s.clearAutoIdentity()
 		return
 	}

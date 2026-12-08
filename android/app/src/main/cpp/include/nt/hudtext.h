@@ -57,9 +57,9 @@ namespace nt::hudtext {
 
 constexpr DurationNs requestInterval = 400 * Millisecond;
 constexpr DurationNs refreshInterval = 2 * Second;
-constexpr DurationNs resultMaxAge = 4 * Second;  // Go 2 s
+constexpr DurationNs resultMaxAge = 6 * Second;  // Go 2 s；后台小核与热节流下六行识别留足余量
 constexpr DurationNs retryDelay = 5 * Second;
-constexpr DurationNs jobTimeout = 4 * Second;  // Go 3 s
+constexpr DurationNs jobTimeout = 6 * Second;  // Go 3 s
 constexpr DurationNs textPauseTTL = 2 * Second;
 constexpr int variants = 3;
 
@@ -256,6 +256,7 @@ public:
 private:
     struct Side {
         uint64_t signature = 0;
+        Rect signatureRegion;
         ValueState account;
         std::shared_ptr<GlyphEvidence> accountProof;
     };
@@ -268,6 +269,7 @@ private:
     };
     struct Mailbox;
 
+    void cancelInFlight();
     void invalidate();
     void backendFailed(TimeNs at, const std::string& cause);
     bool pauseText(const RGBA* img, const engine::Result& res, TimeNs at);
