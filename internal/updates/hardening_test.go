@@ -194,4 +194,25 @@ func TestCheckPlanBindsTargetToHelper(t *testing.T) {
 	if err := checkPlan(tampered, ""); err == nil {
 		t.Fatal("incoming file with the wrong hash accepted")
 	}
+
+	if err := os.WriteFile(helper, current, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	withValidEvent := plan
+	withValidEvent.ReadyEvent = readyEventPrefix + strings.Repeat("a", 32)
+	if err := checkPlan(withValidEvent, helper); err != nil {
+		t.Fatalf("plan with valid ready_event rejected: %v", err)
+	}
+	for _, bad := range []string{
+		`Global\naruto-timer-update-ready-` + strings.Repeat("a", 32),
+		`Local\other-event`,
+		readyEventPrefix + "short",
+		readyEventPrefix + strings.Repeat("A", 32),
+	} {
+		badPlan := plan
+		badPlan.ReadyEvent = bad
+		if err := checkPlan(badPlan, helper); err == nil {
+			t.Fatalf("plan with invalid ready_event %q accepted", bad)
+		}
+	}
 }

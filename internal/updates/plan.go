@@ -9,16 +9,19 @@ import (
 	"strings"
 )
 
+const readyEventPrefix = `Local\naruto-timer-update-ready-`
+
 // Plan is what PrepareRestart hands to the update helper: a copy of the running
 // executable, started with ApplyArgument, that waits for the parent to exit and
 // then swaps Target for the verified Incoming file.
 type Plan struct {
-	Parent   uint32 `json:"parent"`
-	Target   string `json:"target"`
-	Incoming string `json:"incoming"`
-	Hash     string `json:"sha256"`
-	Size     int64  `json:"size"`
-	Version  string `json:"version"`
+	Parent     uint32 `json:"parent"`
+	Target     string `json:"target"`
+	Incoming   string `json:"incoming"`
+	Hash       string `json:"sha256"`
+	Size       int64  `json:"size"`
+	Version    string `json:"version"`
+	ReadyEvent string `json:"ready_event,omitempty"`
 }
 
 // checkPlan validates everything in a plan that needs no Windows API.
@@ -41,6 +44,12 @@ func checkPlan(p Plan, helper string) error {
 	}
 	if _, ok := version(p.Version); !ok {
 		return errors.New("更新版本无效")
+	}
+	if p.ReadyEvent != "" {
+		suffix, ok := strings.CutPrefix(p.ReadyEvent, readyEventPrefix)
+		if !ok || len(suffix) != 32 || !isHexLower(suffix) {
+			return errors.New("更新同步事件无效")
+		}
 	}
 	if err = verifyFile(p.Incoming, p.Hash, p.Size); err != nil {
 		return err
@@ -91,4 +100,14 @@ func fileSHA256(path string) ([sha256.Size]byte, error) {
 	}
 	copy(sum[:], h.Sum(nil))
 	return sum, nil
+}
+
+func isHexLower(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
 }
