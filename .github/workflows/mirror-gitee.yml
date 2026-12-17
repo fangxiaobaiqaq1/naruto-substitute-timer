@@ -94,10 +94,21 @@ jobs:
           set -euo pipefail
           test -n "$GITEE_TOKEN" || { echo "::error::GITEE_TOKEN is required to publish the mirrored release"; exit 1; }
           # Same release branch/tag, non-force push as release.yml; credentials stay here.
-          git -c credential.helper= \
-            -c 'credential.helper=!f() { if [ "$1" = get ]; then printf "username=%s\npassword=%s\n" "${GITEE_REPOSITORY%%/*}" "$GITEE_TOKEN"; fi; }; f' \
-            push "https://gitee.com/$GITEE_REPOSITORY.git" \
-              "$GITEE_TARGET_COMMITISH:refs/heads/$TAG" "refs/tags/$TAG:refs/tags/$TAG"
+          # Skip pushing refs/heads/$TAG if Gitee's branch is already at or ahead of the tag
+          # (e.g., after a post-tag CI/mirror script commit on the release branch).
+          git_cred() {
+            git -c credential.helper= \
+              -c 'credential.helper=!f() { if [ "$1" = get ]; then printf "username=%s\npassword=%s\n" "${GITEE_REPOSITORY%%/*}" "$GITEE_TOKEN"; fi; }; f' \
+              "$@"
+          }
+          gitee_url="https://gitee.com/$GITEE_REPOSITORY.git"
+          git_cred push "$gitee_url" "refs/tags/$TAG:refs/tags/$TAG"
+          remote_head="$(git_cred ls-remote --heads "$gitee_url" "refs/heads/$TAG" | awk '{print $1}')"
+          if [[ -z "$remote_head" ]] || ! git merge-base --is-ancestor "$GITEE_TARGET_COMMITISH" "$remote_head" 2>/dev/null; then
+            git_cred push "$gitee_url" "$GITEE_TARGET_COMMITISH:refs/heads/$TAG"
+          else
+            echo "Gitee branch $TAG ($remote_head) already contains tag commit $GITEE_TARGET_COMMITISH"
+          fi
           assets="$RUNNER_TEMP/mirror-gitee/assets"
           scripts/release/publish-gitee.sh "$TAG" "$RUNNER_TEMP/mirror-gitee/notes.md" \
             "$assets/naruto-timer-universal.apk" "$assets/timer-app.exe" \
