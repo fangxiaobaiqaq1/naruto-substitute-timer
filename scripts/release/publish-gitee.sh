@@ -48,12 +48,63 @@ download_request() {
 }
 
 upload_attachment() {
+  local resp="$tmpdir/upload.resp"
   # Bulk transfers need more than the API's 120s budget. Avoid intermediary
   # HTTP/2/100-continue issues, but stop a stalled connection after one minute.
-  request --ipv4 --http1.1 --header 'Expect:' --max-time 900 --retry 1 \
+  if ! request --ipv4 --http1.1 --header 'Expect:' --max-time 900 --retry 1 \
     --speed-limit 1024 --speed-time 60 \
+    --output "$resp" \
     --write-out '%{stderr}Gitee upload: HTTP %{response_code}, sent=%{size_upload}B speed=%{speed_upload}B/s total=%{time_total}s\n' \
-    --form "file=@$1" "$api/releases/$release_id/attach_files" >/dev/null
+    --form "file=@$1" "$api/releases/$release_id/attach_files"; then
+    if [[ -s "$resp" ]]; then
+      printf 'Gitee upload error body: %s\n' "$(head -c 512 "$resp")" >&2
+    fi
+    return 1
+  fi
+}
+
+prune_old_binary_attachments() {
+  # Gitee enforces a hard 1 GB total attachment quota per repository. Keep the
+  # newest N semantic-version releases (default 6) with full EXE/APK binaries
+  # and prune older EXE/APK/ZIP attachments while preserving tags, release
+  # notes, SHA256SUMS.txt, and the permanent GitHub archive.
+  local keep=${GITEE_PRUNE_KEEP_RELEASES:-6}
+  if [[ ! "$keep" =~ ^[1-9][0-9]*$ ]]; then
+    return 0
+  fi
+  local old_releases
+  old_releases=$(jq -r --argjson keep "$keep" --arg current_id "$release_id" --arg current_tag "$tag" '
+    ( [ .[]
+        | (.tag_name // .tag // "") as $t
+        | select($t | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))
+        | ($t[1:] | split(".") | map(tonumber)) as $v
+        | {id: (.id | tostring), tag: $t, v: $v}
+      ] + (if any(.[]; ((.tag_name // .tag // "") == $current_tag)) then [] else
+           [{id: $current_id, tag: $current_tag, v: ($current_tag[1:] | split(".") | map(tonumber))}]
+         end)
+    )
+    | sort_by(.v) | reverse
+    | .[$keep:]
+    | .[]
+    | select(.id != $current_id and .tag != $current_tag)
+    | "\(.id)\t\(.tag)"
+  ' <<<"$release_list")
+  [[ -n "$old_releases" ]] || return 0
+
+  while IFS=$'\t' read -r old_id old_tag; do
+    [[ "$old_id" =~ ^[0-9]+$ ]] || continue
+    local old_atts
+    old_atts=$(request "$api/releases/$old_id/attach_files?per_page=100")
+    while IFS=$'\t' read -r att_id att_name; do
+      [[ "$att_id" =~ ^[0-9]+$ ]] || continue
+      echo "Pruning old Gitee binary attachment (1 GB quota): $old_tag/$att_name"
+      request --request DELETE "$api/releases/$old_id/attach_files/$att_id" >/dev/null
+    done < <(jq -r '
+      .[]
+      | select((.name // "" | ascii_downcase) | test("\\.(exe|apk|zip)$"))
+      | "\(.id)\t\(.name)"
+    ' <<<"$old_atts")
+  done <<<"$old_releases"
 }
 
 max_attachment_bytes=100000000
@@ -160,6 +211,8 @@ if (( release_exists )); then
     --data "$update_payload" "$api/releases/$release_id" >/dev/null
   echo "Updated Gitee release notes: $tag"
 fi
+
+prune_old_binary_attachments
 
 for asset in "${upload_assets[@]}"; do
   name=$(basename -- "$asset")
