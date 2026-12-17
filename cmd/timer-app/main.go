@@ -87,6 +87,7 @@ func main() {
 		ui.WithTextRecognitionControl(aiEng.SetEnabled),
 		ui.WithPreMatchSideRecognitionControl(aiEng.SetPreMatchSideRecognition),
 		ui.WithAIControl(aiEng.SetAIEnabled, aiEng.SetAIDevice, aiEng.AIStatus),
+		ui.WithAIModelReload(aiEng.ReloadModels),
 		ui.WithCaptureConfigSelection(controlCapture),
 		ui.WithCaptureState(captureState),
 		ui.WithSupportContext(executable, cfg.Debug.Directory),

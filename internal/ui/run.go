@@ -64,6 +64,7 @@ type session struct {
 	aiSetEnabled          func(bool)
 	aiSetDevice           func(string)
 	aiStatus              func() neural.EngineStatus
+	aiReloadModels        func() neural.EngineStatus
 	aiEnableChk           *widget.Check
 	aiDeviceRadio         *widget.RadioGroup
 	aiStatusLabel         *widget.Label
@@ -234,6 +235,12 @@ func WithAIControl(setEnabled func(bool), setDevice func(string), status func() 
 		s.aiSetDevice = setDevice
 		s.aiStatus = status
 	}
+}
+
+// WithAIModelReload connects the independent model updater UI to hot-reload
+// the live production AI engine without restarting the desktop app.
+func WithAIModelReload(reload func() neural.EngineStatus) Option {
+	return func(s *session) { s.aiReloadModels = reload }
 }
 
 func WithCaptureState(state func() frame.CaptureState) Option {

@@ -92,6 +92,8 @@ object NativeCore {
     @JvmStatic external fun nativeReleaseTextModel()
     /** 端侧轻量 AI 模型目录（APK assets/neural 目录下的 ntm 模型）：在 [nativeFinishAssets] 之前调用。 */
     @JvmStatic external fun nativeSetAIModels(assets: AssetManager, dir: String): Boolean
+    /** 切换独立更新/历史 AI 模型目录并免重启热重载；传 null 或空串表示恢复 APK 内置基线模型。 */
+    @JvmStatic external fun nativeSetAIModelDir(dir: String?): Boolean
     /** AI 智能识别开关（原子量，默认开，不阻塞 UI 线程，下一帧生效）。 */
     @JvmStatic external fun nativeSetAIEnabled(on: Boolean)
     /** AI 状态快照（换行分隔），未注册模型返回 null。用 [aiStatus]。 */

@@ -9,6 +9,8 @@ import (
 // ModelPaths describes the resolved INT8/FP32 ONNX model, gallery, and optional DirectML runtime files on disk.
 type ModelPaths struct {
 	Root              string
+	ModelVersion      string
+	IsBuiltin         bool
 	M0SceneONNX       string
 	M0SceneFP32       string
 	M1BeadsONNX       string
@@ -68,17 +70,34 @@ func (p ModelPaths) SelectM3(onGPU bool) string {
 	return p.M3AvatarFP32
 }
 
-// FindModelsDir searches standard local locations for the trained INT8 models:
-//  1. NARUTO_MODELS_DIR environment variable
-//  2. <exeDir>/models
-//  3. <cwd>/models
-//  4. <exeDir>/../models (when launched from bin/timer-app.exe)
-//  5. /hdd/naruto-ai/train/exports (Linux development workspace)
+// FindModelsDir searches local locations for the trained ONNX models:
+//  1. NARUTO_MODELS_DIR environment variable (developer override)
+//  2. Active OTA / historical model version in %LOCALAPPDATA%\naruto-timer\models\versions\<tag>
+//     (borrowing DirectML DLLs from disk or embedded cache when not shipped inside the model pack)
+//  3. <exeDir>/models, <exeDir>/../models, <cwd>/models
+//  4. Embedded models.tar.gz + directml.tar.gz cache (Windows single-file release)
 func FindModelsDir(executablePath string) ModelPaths {
-	var candidates []string
 	if env := strings.TrimSpace(os.Getenv("NARUTO_MODELS_DIR")); env != "" {
-		candidates = append(candidates, env)
+		p := resolvePaths(filepath.Clean(env))
+		if p.HasAny() {
+			p.ModelVersion = detectVersionLabel(p.Root, BuiltinModelVersion)
+			p.IsBuiltin = false
+			attachDirectMLFallback(&p, executablePath)
+			return p
+		}
 	}
+
+	if activeDir, activeVer := ActiveModelDir(); activeDir != "" {
+		p := resolvePaths(activeDir)
+		if p.HasM0() && p.HasM1() && p.HasM3() {
+			p.ModelVersion = activeVer
+			p.IsBuiltin = false
+			attachDirectMLFallback(&p, executablePath)
+			return p
+		}
+	}
+
+	var candidates []string
 	if executablePath != "" {
 		dir := filepath.Dir(executablePath)
 		candidates = append(candidates, filepath.Join(dir, "models"))
@@ -99,6 +118,8 @@ func FindModelsDir(executablePath string) ModelPaths {
 		seen[clean] = true
 		p := resolvePaths(clean)
 		if p.HasAny() {
+			p.ModelVersion = detectVersionLabel(p.Root, BuiltinModelVersion)
+			p.IsBuiltin = true
 			if p.HasDirectML() {
 				return p
 			}
@@ -109,24 +130,64 @@ func FindModelsDir(executablePath string) ModelPaths {
 	}
 	if emb := ensureEmbeddedModelsDir(); emb != "" {
 		ep := resolvePaths(emb)
+		ep.ModelVersion = detectVersionLabel(ep.Root, BuiltinModelVersion)
+		ep.IsBuiltin = true
 		if !diskBest.HasAny() {
 			if ep.HasAny() {
 				return ep
 			}
 		} else if ep.HasDirectML() {
-			diskBest.DirectMLDir = ep.DirectMLDir
-			diskBest.DirectMLDLL = ep.DirectMLDLL
-			diskBest.DirectMLORTDLL = ep.DirectMLORTDLL
-			diskBest.DirectMLSharedDLL = ep.DirectMLSharedDLL
-			if !fileExists(diskBest.M0SceneFP32) && fileExists(ep.M0SceneFP32) {
-				diskBest.M0SceneFP32 = ep.M0SceneFP32
-			}
-			if !fileExists(diskBest.M1BeadsFP32) && fileExists(ep.M1BeadsFP32) {
-				diskBest.M1BeadsFP32 = ep.M1BeadsFP32
-			}
+			borrowDirectML(&diskBest, ep)
 		}
 	}
 	return diskBest
+}
+
+func detectVersionLabel(dir, fallback string) string {
+	if m, ok := ReadModelManifest(dir); ok && m.ModelVersion != "" {
+		return m.ModelVersion
+	}
+	return fallback
+}
+
+func attachDirectMLFallback(dst *ModelPaths, executablePath string) {
+	if dst.HasDirectML() {
+		return
+	}
+	var dirs []string
+	if executablePath != "" {
+		d := filepath.Dir(executablePath)
+		dirs = append(dirs, filepath.Join(d, "models"), filepath.Join(filepath.Dir(d), "models"))
+	}
+	if cwd, err := os.Getwd(); err == nil && cwd != "" {
+		dirs = append(dirs, filepath.Join(cwd, "models"))
+	}
+	for _, root := range dirs {
+		p := resolvePaths(filepath.Clean(root))
+		if p.HasDirectML() {
+			borrowDirectML(dst, p)
+			return
+		}
+	}
+	if emb := ensureEmbeddedModelsDir(); emb != "" {
+		ep := resolvePaths(emb)
+		if ep.HasDirectML() {
+			borrowDirectML(dst, ep)
+		}
+	}
+}
+
+func borrowDirectML(dst *ModelPaths, src ModelPaths) {
+	dst.DirectMLDir = src.DirectMLDir
+	dst.DirectMLDLL = src.DirectMLDLL
+	dst.DirectMLORTDLL = src.DirectMLORTDLL
+	dst.DirectMLSharedDLL = src.DirectMLSharedDLL
+	if !fileExists(dst.M0SceneFP32) && fileExists(src.M0SceneFP32) {
+		dst.M0SceneFP32 = src.M0SceneFP32
+	}
+	if !fileExists(dst.M1BeadsFP32) && fileExists(src.M1BeadsFP32) {
+		dst.M1BeadsFP32 = src.M1BeadsFP32
+	}
 }
 
 func resolvePaths(root string) ModelPaths {

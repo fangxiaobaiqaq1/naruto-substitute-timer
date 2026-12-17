@@ -298,9 +298,10 @@ func (s *session) aboutControls(w fyne.Window) fyne.CanvasObject {
 		container.NewHBox(copyQQ, openDiagnostics),
 	))
 	updateCard := sectionCard("软件更新", container.NewVBox(status, detail, progress, container.NewHBox(check, action, cancelButton),
-		widget.NewSeparator(), autoUpdateCheck, widget.NewLabel("更新源"), sourceSelect))
-	history := sectionCard("更新日志", container.NewVBox(picker, date, notes))
-	licenseNote := widget.NewLabel("原创代码采用 MIT 许可；第三方组件保留各自许可。")
+		widget.NewSeparator(), autoUpdateCheck, widget.NewLabel("更新源（软件与独立模型共用）"), sourceSelect))
+	modelCard := s.modelUpdateControls(ctx, w, source)
+	history := sectionCard("软件更新日志", container.NewVBox(picker, date, notes))
+	licenseNote := widget.NewLabel("原创代码与自研 AI 模型权重采用 MIT 许可；第三方组件保留各自许可。")
 	licenseNote.Wrapping = fyne.TextWrapWord
-	return scrollableTab(container.NewVBox(container.NewPadded(container.NewVBox(title, subtitle, version)), feedback, updateCard, history, sectionCard("关于项目", container.NewVBox(licenseNote, links))))
+	return scrollableTab(container.NewVBox(container.NewPadded(container.NewVBox(title, subtitle, version)), feedback, updateCard, modelCard, history, sectionCard("关于项目", container.NewVBox(licenseNote, links))))
 }

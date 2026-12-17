@@ -512,6 +512,21 @@ void Engine::ReleaseModels() {
     status_.hasM3 = false;
 }
 
+bool Engine::ReloadModels() {
+    ReleaseModels();
+    dirty_.store(true, std::memory_order_release);
+    if (!enabled_.load(std::memory_order_acquire)) {
+        return true;
+    }
+    const bool ok = ensureLoadedLocked() && m0_.Loaded() && m1_.Loaded() && m3_.Loaded() && gallery_.Loaded();
+    if (!ok) {
+        ReleaseModels();
+    } else {
+        notifyActive(true);
+    }
+    return ok;
+}
+
 AIStatus Engine::Status() const {
     std::lock_guard<std::mutex> lock(statusMu_);
     return status_;

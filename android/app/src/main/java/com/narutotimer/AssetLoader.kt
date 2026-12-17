@@ -5,6 +5,7 @@ import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
+import com.narutotimer.update.ModelUpdateManager
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -119,6 +120,12 @@ object AssetLoader {
         if (!NativeCore.nativeSetTextModel(am, NativeCore.TEXT_MODEL_ASSET)) errors += "text model: ${NativeCore.lastError()}"
         // v0.4.0 端侧轻量 AI 模型（assets/neural/*.ntm）：零拷贝注册，进入对局按需加载。
         if (!NativeCore.nativeSetAIModels(am, NativeCore.AI_MODELS_DIR)) errors += "ai models: ${NativeCore.lastError()}"
+        // 若存在已校验的独立更新/历史模型版本，则优先切换到该外部目录；失败时自动回落 APK 内置基线模型。
+        val activeModelDir = ModelUpdateManager.activeModelDir(context)
+        if (activeModelDir != null && !NativeCore.nativeSetAIModelDir(activeModelDir.absolutePath)) {
+            Log.w(TAG, "active external model dir failed, falling back to builtin: ${NativeCore.lastError()}")
+            ModelUpdateManager.clearActiveToBuiltin(context)
+        }
         NativeCore.nativeSetAIEnabled(settings?.aiEnabled ?: true)
         val ready = NativeCore.nativeFinishAssets()
         val nativeError = if (ready) "" else NativeCore.lastError()

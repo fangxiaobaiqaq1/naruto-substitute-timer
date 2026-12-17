@@ -357,3 +357,50 @@ func TestEnsureEmbeddedBundleAndPathSafety(t *testing.T) {
 		t.Fatal("expected path traversal tar entry to fail")
 	}
 }
+
+func TestReloadModelsHotSwapAndAutoRollbackToBuiltin(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	classic := &stubClassicEngine{res: makeFightResult()}
+	call := 0
+	var created []*mockProdBackend
+	factory := func(mode string) ShadowBackend {
+		call++
+		b := &mockProdBackend{
+			info: BackendInfo{
+				Available:    true,
+				Provider:     "directml",
+				DeviceMode:   mode,
+				ModelVersion: "m2026.12.18",
+				ModelBuiltin: true,
+				HasM0:        true,
+				HasM1:        true,
+				HasM3:        true,
+			},
+		}
+		if call == 2 {
+			// Simulate hot-swap to a new OTA model version.
+			b.info.ModelVersion = "m2026.12.20"
+			b.info.ModelBuiltin = false
+		}
+		if call == 3 {
+			// Simulate broken OTA model -> ReloadModels must auto-rollback to call 4 (builtin).
+			b.info.Available = false
+			b.info.ModelVersion = "m2026.12.25"
+			b.info.ModelBuiltin = false
+			b.info.Error = "corrupt onnx"
+		}
+		created = append(created, b)
+		return b
+	}
+	eng := NewProductionEngineWithFactory(classic, true, DeviceHybrid, factory)
+	defer eng.Close()
+
+	st1 := eng.ReloadModels()
+	if !created[0].closed || st1.ModelVersion != "m2026.12.20" || st1.ModelBuiltin {
+		t.Fatalf("expected hot-reload to m2026.12.20, got %+v", st1)
+	}
+	st2 := eng.ReloadModels()
+	if !st2.ModelsAvailable || !st2.ModelBuiltin || st2.ModelVersion != "m2026.12.18" {
+		t.Fatalf("expected automatic rollback to builtin m2026.12.18, got %+v", st2)
+	}
+}

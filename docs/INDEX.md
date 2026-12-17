@@ -74,7 +74,7 @@ Repository index for an open-source **Naruto Mobile substitution cooldown timer*
 | 桌面悬浮窗与设置 | [`internal/ui`](../internal/ui) | Fyne 正式界面、完整 / 迷你浮窗、设置与更新交互 |
 | 时序诊断与回放 | [`internal/diagnostics`](../internal/diagnostics) | 帧与事件记录、时序关联和限额诊断回放 |
 | SDK 自检与支持包 | [`internal/support`](../internal/support) | 隔离进程中的 MuMu SDK 检查、诊断 ZIP 导出和隐私处理 |
-| 桌面在线更新 | [`internal/updates`](../internal/updates) | GitHub / Gitee 更新检查、下载校验与 Windows 程序替换 |
+| 桌面在线更新与模型热更新 | [`internal/updates`](../internal/updates)、[`internal/neural/store.go`](../internal/neural/store.go)、[`internal/ui/model_updates.go`](../internal/ui/model_updates.go) | 软件与独立 AI 模型双通道 GitHub / Gitee 更新检查、SHA-256 校验、免重启热重载与历史模型版本回滚 |
 | 内置视觉资源 | [`assets`](../assets) | 模板、忍者 / 游戏资料和头像资源；权利范围见[第三方声明](../THIRD_PARTY_NOTICES.md) |
 
 ## Android 源码索引
@@ -92,7 +92,7 @@ Repository index for an open-source **Naruto Mobile substitution cooldown timer*
 | 悬浮窗 | [`overlay`](../android/app/src/main/java/com/narutotimer/overlay) | 原生计时卡片、迷你视图和浮窗内设置 |
 | 无障碍服务生命周期 | [`service/TimerAccessibilityService.kt`](../android/app/src/main/java/com/narutotimer/service/TimerAccessibilityService.kt) | 管理明确的启停意图；服务连接本身不代表自动开启浮窗或识别 |
 | 主界面、权限与校准 | [`ui`](../android/app/src/main/java/com/narutotimer/ui) | `MainActivity`、`ProjectionPermissionActivity`、`CalibrationActivity` |
-| APK 在线更新 | [`update`](../android/app/src/main/java/com/narutotimer/update) | 更新检查、APK 校验、文件提供与安装交互 |
+| APK 与独立 AI 模型更新 | [`update`](../android/app/src/main/java/com/narutotimer/update) | `UpdateManager`（正式 APK 更新）与 `ModelUpdateManager`（独立模型热更新、兼容性校验与历史模型回滚） |
 | 工程与构建 | [`android`](../android)、[原生开发文档](安卓原生开发.md) | Kotlin / C++ 工程、工具链、权限、构建与发布说明 |
 
 ## 命令行与诊断工具

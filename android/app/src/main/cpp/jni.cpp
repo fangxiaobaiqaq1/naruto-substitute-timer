@@ -29,6 +29,7 @@
 #include <cstdint>
 #include <cstring>
 #include <exception>
+#include <fstream>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -202,6 +203,9 @@ std::string& g_textStatus = *new std::string;
 // 端侧轻量 AI 引擎开关（默认开；关闭后自动释放模型权重并用回纯代码模式）与状态快照。
 std::atomic<bool>& g_aiEnabled = *new std::atomic<bool>(true);
 nt::neural::AIStatus& g_aiStatus = *new nt::neural::AIStatus;
+// 独立 OTA/历史模型目录覆写（空 = 使用 APK 内置 assets/neural/；非空 = 从该目录热加载）。
+std::mutex& g_aiModelDirMu = *new std::mutex;
+std::string& g_aiModelDir = *new std::string;
 
 // 最近一次分析的帧的几何（docs/区域校准.md 每帧几何），整帧一起替换；换引擎时清空。
 struct FrameGeometry {
@@ -910,7 +914,43 @@ jboolean nativeSetAIModels(JNIEnv* env, jclass, jobject assetManager, jstring jd
         }
         AAsset_close(probe);
         nt::neural::SetAssetLoader([mgr, dir](const char* name, std::vector<uint8_t>& out, std::string* err) {
-            const std::string full = dir.empty() ? std::string(name) : (dir + "/" + name);
+            if (name == nullptr || name[0] == '\0') {
+                if (err != nullptr) *err = "empty asset name";
+                return false;
+            }
+            const std::string leaf(name);
+            if (leaf.find('/') != std::string::npos || leaf.find('\\') != std::string::npos ||
+                leaf.find("..") != std::string::npos) {
+                if (err != nullptr) *err = "unsafe asset name " + leaf;
+                return false;
+            }
+            std::string overrideDir;
+            {
+                std::lock_guard<std::mutex> lk(g_aiModelDirMu);
+                overrideDir = g_aiModelDir;
+            }
+            if (!overrideDir.empty()) {
+                const std::string fullPath = overrideDir + "/" + leaf;
+                std::ifstream f(fullPath, std::ios::binary | std::ios::ate);
+                if (!f) {
+                    if (err != nullptr) *err = "missing external model " + fullPath;
+                    return false;
+                }
+                const auto sz = f.tellg();
+                if (sz <= 0 || sz > 64 * 1024 * 1024) {
+                    if (err != nullptr) *err = "invalid external model size " + fullPath;
+                    return false;
+                }
+                out.resize(static_cast<size_t>(sz));
+                f.seekg(0, std::ios::beg);
+                if (!f.read(reinterpret_cast<char*>(out.data()), sz)) {
+                    out.clear();
+                    if (err != nullptr) *err = "read failed " + fullPath;
+                    return false;
+                }
+                return true;
+            }
+            const std::string full = dir.empty() ? leaf : (dir + "/" + leaf);
             AAsset* a = AAssetManager_open(mgr, full.c_str(), AASSET_MODE_BUFFER);
             if (a == nullptr) {
                 if (err != nullptr) *err = "missing asset " + full;
@@ -930,6 +970,65 @@ jboolean nativeSetAIModels(JNIEnv* env, jclass, jobject assetManager, jstring jd
         setError(std::string("nativeSetAIModels: ") + e.what());
     } catch (...) {
         setError("nativeSetAIModels: unknown exception");
+    }
+    return JNI_FALSE;
+}
+
+// 切换独立更新/历史模型目录并免重启热重载（空或 null = 恢复 APK 内置基线模型）。
+// 若外部目录加载失败，自动回滚回 APK 内置模型并返回 false，保证识别不中断。
+jboolean nativeSetAIModelDir(JNIEnv* env, jclass, jstring jdir) {
+    try {
+        std::string nextDir = (jdir != nullptr) ? jstr(env, jdir) : std::string();
+        while (!nextDir.empty() && nextDir.back() == '/') nextDir.pop_back();
+        if (!nextDir.empty()) {
+            const char* required[] = {
+                "m0_scene.ntm",
+                "m1_beads.ntm",
+                "m3_avatar.ntm",
+                "avatar_gallery_128d_fp16.bin",
+                "avatar_gallery_128d.json",
+            };
+            for (const char* f : required) {
+                std::ifstream probe(nextDir + "/" + f, std::ios::binary);
+                if (!probe) {
+                    setError(std::string("nativeSetAIModelDir: missing ") + f);
+                    return JNI_FALSE;
+                }
+            }
+        }
+        std::string prevDir;
+        {
+            std::lock_guard<std::mutex> lk(g_aiModelDirMu);
+            prevDir = g_aiModelDir;
+            g_aiModelDir = nextDir;
+        }
+        std::lock_guard<std::mutex> analysisLock(g_analysisMu);
+        if (g_pipeline && g_pipeline->Neural()) {
+            const bool ok = g_pipeline->Neural()->ReloadModels();
+            nt::neural::AIStatus st = g_pipeline->Neural()->Status();
+            if (!ok && !nextDir.empty()) {
+                {
+                    std::lock_guard<std::mutex> lk(g_aiModelDirMu);
+                    g_aiModelDir = prevDir;
+                }
+                (void)g_pipeline->Neural()->ReloadModels();
+                nt::neural::AIStatus fb = g_pipeline->Neural()->Status();
+                {
+                    std::lock_guard<std::mutex> cfg(g_cfgMu);
+                    g_aiStatus = std::move(fb);
+                }
+                setError("nativeSetAIModelDir: reload failed, rolled back (" + st.lastError + ")");
+                return JNI_FALSE;
+            }
+            std::lock_guard<std::mutex> cfg(g_cfgMu);
+            g_aiStatus = std::move(st);
+        }
+        NT_LOGI("AI neural model dir switched: %s", nextDir.empty() ? "<builtin>" : nextDir.c_str());
+        return JNI_TRUE;
+    } catch (const std::exception& e) {
+        setError(std::string("nativeSetAIModelDir: ") + e.what());
+    } catch (...) {
+        setError("nativeSetAIModelDir: unknown exception");
     }
     return JNI_FALSE;
 }
@@ -1017,6 +1116,8 @@ const JNINativeMethod kMethods[] = {
      reinterpret_cast<void*>(nativeReleaseTextModel)},
     {const_cast<char*>("nativeSetAIModels"), const_cast<char*>("(Landroid/content/res/AssetManager;Ljava/lang/String;)Z"),
      reinterpret_cast<void*>(nativeSetAIModels)},
+    {const_cast<char*>("nativeSetAIModelDir"), const_cast<char*>("(Ljava/lang/String;)Z"),
+     reinterpret_cast<void*>(nativeSetAIModelDir)},
     {const_cast<char*>("nativeSetAIEnabled"), const_cast<char*>("(Z)V"),
      reinterpret_cast<void*>(nativeSetAIEnabled)},
     {const_cast<char*>("nativeAIStatus"), const_cast<char*>("()Ljava/lang/String;"),
