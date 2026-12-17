@@ -166,6 +166,7 @@ public:
     bool Enabled() const;
     void SetActiveCallback(std::function<void(bool)> cb);
     void ReleaseModels();
+    bool ReloadModels();
     AIStatus Status() const;
 
 private:

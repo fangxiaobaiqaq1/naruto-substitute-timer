@@ -24,6 +24,8 @@ type EngineStatus struct {
 	M3Provider      string
 	HasDirectML     bool
 	ModelsAvailable bool
+	ModelVersion    string
+	ModelBuiltin    bool
 	HasM0           bool
 	HasM1           bool
 	HasM3           bool
@@ -470,6 +472,66 @@ func (e *Engine) SetAIDevice(mode string) {
 	}
 }
 
+// ReloadModels hot-reloads the AI inference backend from the currently activated
+// model version (active.json or built-in baseline) without restarting the app.
+// If an external OTA model version fails to load, it automatically rolls back to
+// the built-in baseline model so recognition keeps working safely.
+func (e *Engine) ReloadModels() EngineStatus {
+	e.inferMu.Lock()
+	defer e.inferMu.Unlock()
+
+	e.mu.Lock()
+	if e.closed {
+		e.mu.Unlock()
+		return e.AIStatus()
+	}
+	old := e.backend
+	e.backend = nil
+	e.pendingReanalyze = true
+	e.lastError = ""
+	e.lastM0At = time.Time{}
+	e.lastModalGated = false
+	e.lastM3At = time.Time{}
+	e.cachedLeftName = ""
+	e.cachedRightName = ""
+	enabled := e.aiEnabled
+	mode := e.deviceMode
+	factory := e.newBackend
+	e.mu.Unlock()
+
+	if old != nil {
+		_ = old.Close()
+	}
+	if factory != nil {
+		b := factory(mode)
+		if b != nil {
+			info := b.Info()
+			if !info.Available && !info.ModelBuiltin {
+				_ = b.Close()
+				// Automatic safety rollback to built-in baseline model.
+				_ = ActivateModelVersion(BuiltinModelLabel)
+				if fallback := factory(mode); fallback != nil {
+					fbInfo := fallback.Info()
+					if fbInfo.Error == "" && info.Error != "" {
+						fbInfo.Error = "已自动回退内置模型：" + info.Error
+					}
+					b = fallback
+					info = fbInfo
+				}
+			}
+			e.mu.Lock()
+			e.backendInfo = info
+			if enabled && !e.closed && info.Available {
+				e.backend = b
+			} else {
+				_ = b.Close()
+			}
+			e.mu.Unlock()
+		}
+	}
+	return e.AIStatus()
+}
+
 // AIStatus returns a non-blocking status snapshot for Settings UI and diagnostics.
 func (e *Engine) AIStatus() EngineStatus {
 	e.mu.Lock()
@@ -487,6 +549,11 @@ func (e *Engine) AIStatus() EngineStatus {
 	if errMsg == "" && e.aiEnabled {
 		errMsg = info.Error
 	}
+	modelVer := info.ModelVersion
+	modelBuiltin := info.ModelBuiltin
+	if modelVer == "" {
+		modelVer, modelBuiltin = ActiveModelVersion()
+	}
 	return EngineStatus{
 		Enabled:         e.aiEnabled,
 		RequestedDevice: e.deviceMode,
@@ -497,6 +564,8 @@ func (e *Engine) AIStatus() EngineStatus {
 		M3Provider:      info.M3Provider,
 		HasDirectML:     info.HasDirectML,
 		ModelsAvailable: info.Available,
+		ModelVersion:    modelVer,
+		ModelBuiltin:    modelBuiltin,
 		HasM0:           info.HasM0,
 		HasM1:           info.HasM1,
 		HasM3:           info.HasM3,

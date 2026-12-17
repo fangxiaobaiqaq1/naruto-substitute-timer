@@ -46,9 +46,11 @@ type BackendInfo struct {
 	GPUName     string // discrete GPU adapter name when DirectML is active
 	M0Provider  string // "directml" or "cpu"
 	M1Provider  string // "directml" or "cpu"
-	M3Provider  string // "directml" or "cpu"
-	ModelsDir   string
-	HasDirectML bool
+	M3Provider   string // "directml" or "cpu"
+	ModelsDir    string
+	ModelVersion string
+	ModelBuiltin bool
+	HasDirectML  bool
 	HasM0       bool
 	HasM1       bool
 	HasM3       bool

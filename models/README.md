@@ -47,6 +47,24 @@ models/
 
 ---
 
+## 独立模型发布、免重启热更新与历史版本保留
+
+AI 模型与软件本体版本**完全解耦**，独立挂载在专用模型仓库的 GitHub / Gitee Releases，方便随新忍者与训练迭代高频更新，且 **GitHub 与 Gitee 均永久保留全部历史模型版本**（不删旧版）：
+
+- **GitHub 独立模型仓库**：https://github.com/fangxiaobaiqaq1/naruto-substitute-models/releases
+- **Gitee 国内模型镜像**：https://gitee.com/xiaobaiqaq/naruto-substitute-models/releases
+- **版本号规范**：按日期编号 `mYYYY.MM.DD`（同日二次发布用 `mYYYY.MM.DD.2`），如首个基线版 **`m2026.12.18`**。
+- **单次发布产物（每版合计仅 ~13.3 MiB）**：
+  - `model-manifest.json`（含 `schema_version`、`model_version`、`min_app_version`、`desktop_format=onnx-v1`、`mobile_format=ntm1` 与双端包 SHA-256）
+  - `naruto-models-desktop.tar.gz`（~6.8 MiB，仅含模型与图库，复用软件内置 DirectML 运行库）
+  - `naruto-models-mobile.tar.gz`（~6.5 MiB，Android `NTM1` + FP16 图库）
+  - `SHA256SUMS.txt`（全部附件 SHA-256 校验清单）
+- **客户端热更新与历史回滚**：
+  - Windows（`关于与更新 → AI 模型独立更新与历史版本`）与 Android（`主界面 → AI 模型独立更新 / 历史版本回滚`）均支持 Gitee / GitHub 双源检查、SHA-256 与最低软件版本兼容校验、**免重启热重载**；
+  - 新下载的模型存放在独立版本目录（Windows：`%LOCALAPPDATA%\naruto-timer\models\versions\<tag>\`；Android：`filesDir/neural-models/versions/<tag>/`），**不会删除旧的历史版本或内置基线模型**，可随时离线切换任意已保留历史版本或一键恢复内置模型；若加载异常会自动回退原模型/内置模型。
+
+---
+
 ## 输入预处理、ROI 几何与输出解码规范
 
 所有模型均使用 **RGB 通道顺序**、**`[0, 1]` 线性归一化**（即像素值除以 `255.0`，`mean = 0, std = 1`），双线性缩放至目标分辨率并排布为 NCHW `float32`。

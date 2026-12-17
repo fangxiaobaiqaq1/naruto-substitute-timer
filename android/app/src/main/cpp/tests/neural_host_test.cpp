@@ -272,6 +272,18 @@ int main(int argc, char** argv) {
                      st3.enabled, st3.loaded, r3.Name.c_str());
         return 1;
     }
-    std::printf("LIFECYCLE PASS: ON(ai-neon) -> OFF(rgb-duel, models freed) -> ON(ai-neon)\n");
+    if (!eng.ReloadModels() || !eng.Status().loaded) {
+        std::fprintf(stderr, "FAIL: Engine hot-reload failed\n");
+        return 1;
+    }
+    nt::neural::SetAssetLoader([](const char*, std::vector<uint8_t>&, std::string* e) {
+        if (e) *e = "simulated corrupt model";
+        return false;
+    });
+    if (eng.ReloadModels() || eng.Status().loaded) {
+        std::fprintf(stderr, "FAIL: Engine hot-reload should fail cleanly on corrupt loader\n");
+        return 1;
+    }
+    std::printf("LIFECYCLE PASS: ON(ai-neon) -> OFF(rgb-duel, models freed) -> ON(ai-neon) -> HotReload(OK+FailSafe)\n");
     return 0;
 }

@@ -30,9 +30,14 @@ An open-source substitution cooldown timer for **Tencent Naruto Mobile**, powere
 
 ---
 
-## 开源端侧 AI 模型（`models/`）
+## 开源端侧 AI 模型与独立热更新（`models/`）
 
-项目自研的 3 个轻量 HUD 视觉模型与 242 忍者特征图库**全部随仓库开源**，同时提供标准 ONNX（INT8 / FP32）与移动端零依赖 `NTM1` 两种格式，欢迎研究、评测与二次开发。详细张量规范、ROI 几何、安全门闩阈值与 Python/Go/C++ 接入示例见 **[`models/README.md`](models/README.md)**。
+项目自研的 3 个轻量 HUD 视觉模型与 242 忍者特征图库**全部随仓库开源**，并独立托管在专用模型仓库 **[GitHub (`naruto-substitute-models`)](https://github.com/fangxiaobaiqaq1/naruto-substitute-models/releases)** 与 **[Gitee 国内镜像](https://gitee.com/xiaobaiqaq/naruto-substitute-models/releases)**：
+
+- **模型独立更新，无需重装软件**：模型按日期编号（如 `m2026.12.18`）独立发布，Windows 与 Android 客户端均支持从 Gitee / GitHub 拉取最新或历史模型包，经 SHA-256 与兼容性校验后**免重启热更新生效**。
+- **永久保留全部历史模型版本**：GitHub 与 Gitee 独立模型仓库完整归档所有历史模型版本，客户端本地同样保留已下载的历史版本及内置基线模型，随时可一键回滚或切换。
+
+详细张量规范、ROI 几何、安全门闩阈值与 Python/Go/C++ 接入示例见 **[`models/README.md`](models/README.md)**。
 
 | 模型 | 架构与职责 | 输入 → 输出 | 桌面端（ONNX） | 移动端（NTM1） |
 | --- | --- | --- | --- | --- |

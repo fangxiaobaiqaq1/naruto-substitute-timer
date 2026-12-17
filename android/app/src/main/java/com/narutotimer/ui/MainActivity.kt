@@ -62,6 +62,7 @@ import com.narutotimer.service.TimerAccessibilityService
 import com.narutotimer.tracker.GoText
 import com.narutotimer.tracker.NinjaRules
 import com.narutotimer.tracker.Session
+import com.narutotimer.update.ModelUpdateManager
 import com.narutotimer.update.UpdateManager
 import java.io.File
 import java.text.SimpleDateFormat
@@ -193,6 +194,7 @@ class MainActivity : Activity() {
         if (!app.autoUpdateChecked && settings.autoCheckUpdates) {
             app.autoUpdateChecked = true
             UpdateManager.check(this, settings, quiet = true)
+            ModelUpdateManager.checkQuiet(this, settings) { refreshStatus() }
         }
     }
 
@@ -259,6 +261,7 @@ class MainActivity : Activity() {
         }
         Ui.add(basics, aiEnabledChk, 6f)
         Ui.add(basics, Ui.note(this, "默认开启：精准识别特殊能量条、6 豆忍者、242 位头像与弹窗防误触，且跳过旧版全图头像扫描更省电；关闭后立即释放模型并用回纯代码模式。"), 0f)
+        Ui.add(basics, Ui.button(this, "AI 模型独立更新 / 历史版本回滚") { ModelUpdateManager.openManager(this, settings) { refreshStatus() } }, 6f)
         Ui.add(basics, Ui.text(this, "我方所在边", 13f, Ui.TEXT_2), 10f)
         sideGroup = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
         SIDE_LABELS.forEachIndexed { i, label ->
@@ -471,7 +474,7 @@ class MainActivity : Activity() {
         Ui.add(advancedPanel, Ui.row(this, Ui.button(this, "区域校准") { showCalibrationGuide() }, calibResetBtn), 6f)
 
         section(advancedPanel, "在线更新", 18f)
-        Ui.add(advancedPanel, Ui.note(this, "可选 Gitee（国内）或 GitHub（海外）。只下载 HTTPS、带 SHA-256 校验的正式 APK。"), 2f)
+        Ui.add(advancedPanel, Ui.note(this, "可选 Gitee（国内）或 GitHub（海外），软件更新与 AI 独立模型更新共用此源。"), 2f)
         updateSourceGroup = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
         val gitee = radio("Gitee（国内）")
         val github = radio("GitHub（海外）")
@@ -483,7 +486,11 @@ class MainActivity : Activity() {
         Ui.add(advancedPanel, updateSourceGroup, 0f)
         autoUpdateChk = check("启动应用时自动检查更新") { on -> settings.autoCheckUpdates = on }
         Ui.add(advancedPanel, autoUpdateChk, 0f)
-        Ui.add(advancedPanel, Ui.button(this, "检查更新") { UpdateManager.check(this, settings) }, 4f)
+        Ui.add(advancedPanel, Ui.row(
+            this,
+            Ui.button(this, "检查软件更新") { UpdateManager.check(this, settings) },
+            Ui.button(this, "AI 模型更新 / 历史") { ModelUpdateManager.openManager(this, settings) { refreshStatus() } },
+        ), 4f)
 
         section(advancedPanel, "电脑 ADB（可选）", 18f)
         Ui.add(advancedPanel, Ui.note(this, "仅在需要免确认录屏或命令开启无障碍时使用。第二条会替换已开启的其它无障碍服务列表。"), 2f)
@@ -887,10 +894,11 @@ class MainActivity : Activity() {
         }
 
         val ai = if (app.nativeStatus == TimerApp.NativeStatus.READY) NativeCore.aiStatus() else null
+        val activeModel = ModelUpdateManager.activeModel(this).displayLabel()
         aiText.text = when {
-            ai != null -> ai.summary()
-            settings.aiEnabled -> "AI 智能识别：已启用（等待识别引擎就绪）"
-            else -> "识别引擎：纯代码模式（AI 已关闭）"
+            ai != null -> "${ai.summary()} · 模型：$activeModel"
+            settings.aiEnabled -> "AI 智能识别：已启用 · 模型：$activeModel（等待识别引擎就绪）"
+            else -> "识别引擎：纯代码模式（AI 已关闭 · 模型：$activeModel）"
         }
         aiText.setTextColor(if (settings.aiEnabled) Ui.ACCENT else Ui.TEXT_2)
 

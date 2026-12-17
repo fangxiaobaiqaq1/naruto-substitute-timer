@@ -463,7 +463,8 @@ func (s *session) buildSettings(tab int) {
 			widget.NewLabel("推理设备（实时切换，无需重启）"),
 			aiDeviceSel,
 			aiStatusLbl,
-			wrapped("模拟器较吃 CPU 时，推荐选择“GPU + CPU 混合”或“纯独显推理（DirectML）”，将 AI 豆数与头像模型放到独立显卡执行；取消勾选即可随时切回纯代码 RGB 识别模式。"))),
+			widget.NewButtonWithIcon("AI 模型独立更新 / 历史版本回滚", theme.DownloadIcon(), s.openAbout),
+			wrapped("模拟器较吃 CPU 时，推荐选择“GPU + CPU 混合”或“纯独显推理（DirectML）”，将 AI 豆数与头像模型放到独立显卡执行；模型支持免重启独立热更新与历史回滚，取消勾选即可随时切回纯代码 RGB 识别模式。"))),
 		sectionCard("我方所在边", container.NewVBox(sideSel, rememberChk,
 			wrapped("点选即生效。选的是我方，浮窗计时的是另一边；自动尚未认出时显示“待认边”。"),
 			preMatchSideCheck,
@@ -707,6 +708,9 @@ func (s *session) aiStatusText() string {
 	}
 	var parts []string
 	parts = append(parts, "当前状态：AI 运行中 · "+provDesc)
+	if st.ModelVersion != "" {
+		parts = append(parts, "模型："+formatActiveModelDesc(st.ModelVersion, st.ModelBuiltin))
+	}
 	if st.GPUName != "" && (st.ActiveProvider == "directml" || st.ActiveProvider == "hybrid") {
 		parts = append(parts, "显卡："+st.GPUName)
 	} else if !st.HasDirectML && (st.RequestedDevice == neural.DeviceGPU || st.RequestedDevice == neural.DeviceHybrid) {
