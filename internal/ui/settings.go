@@ -15,8 +15,17 @@ import (
 
 	"narutotimer/internal/config"
 	"narutotimer/internal/identity"
+	"narutotimer/internal/neural"
 	"narutotimer/internal/ninja"
 )
+
+// scrollableTab wraps a vertical settings page with a dedicated right-side
+// gutter so the scrollbar never overlaps section cards or interactive controls.
+func scrollableTab(body fyne.CanvasObject) *container.Scroll {
+	gutter := canvas.NewRectangle(transparentColor)
+	gutter.SetMinSize(fyne.NewSize(16, 0))
+	return container.NewVScroll(container.NewBorder(nil, nil, nil, gutter, body))
+}
 
 const identityFreshFor = 2 * time.Second
 
@@ -190,6 +199,8 @@ func (s *session) buildSettings(tab int) {
 			}
 			s.settings, s.settingsSide = nil, nil
 			s.settingsMini, s.settingsBoth = nil, nil
+			s.aiEnableChk, s.aiDeviceRadio, s.aiStatusLabel = nil, nil, nil
+			s.settingsReplayChk = nil
 			s.textStatusLabel = nil
 			if s.intervalCancel != nil {
 				s.intervalCancel()
@@ -208,6 +219,7 @@ func (s *session) buildSettings(tab int) {
 	autoText, preMatchSide := s.cfg.UI.AutoTextRecognition, s.cfg.UI.PreMatchSideRecognition
 	opacity, fontScale := s.cfg.UI.WindowOpacity, s.cfg.UI.FontScale
 	overlayMode, showBoth, gpuAccel := s.cfg.UI.OverlayMode, s.cfg.UI.ShowBothSides, s.cfg.UI.GPUAcceleration
+	aiEnabled, aiDevice := s.cfg.UI.AIEnabled, neural.NormalizeDeviceMode(s.cfg.UI.AIDevice)
 	miniOpacity, miniAutoScale := s.cfg.UI.MiniOpacity, s.cfg.UI.MiniAutoScale
 	appearanceError := s.appearanceError
 	textStatus := s.textStatusText()
@@ -294,7 +306,7 @@ func (s *session) buildSettings(tab int) {
 		s.applyFullTopmost()
 		showSettingsError(err, w)
 	}
-	autoScaleChk := widget.NewCheck("仅计时器贴合文字（关闭后可拖动右边缘调长度、下边缘调高度和字号）", nil)
+	autoScaleChk := widget.NewCheck("仅计时器贴合文字", nil)
 	autoScaleChk.SetChecked(miniAutoScale)
 	autoScaleChk.OnChanged = func(on bool) {
 		s.mu.Lock()
@@ -357,9 +369,101 @@ func (s *session) buildSettings(tab int) {
 	})
 	updateAppearanceLabels()
 
+	// ---- AI 智能识别（默认开启，可实时切换设备或切回纯代码模式） ----
+	aiStatusLbl := wrapped(s.aiStatusText())
+	s.aiStatusLabel = aiStatusLbl
+	aiDeviceSel := widget.NewRadioGroup(neural.DeviceModeLabels(), nil)
+	aiDeviceSel.Required = true
+	aiDeviceSel.SetSelected(neural.DeviceModeLabel(aiDevice))
+	if !aiEnabled {
+		aiDeviceSel.Disable()
+	}
+	s.aiDeviceRadio = aiDeviceSel
+	aiDeviceSel.OnChanged = func(label string) {
+		mode := neural.ParseDeviceModeLabel(label)
+		showSettingsError(s.setAIDevice(mode), w)
+	}
+	aiEnableChk := widget.NewCheck("启用 AI 智能识别（默认开启，关闭用回纯代码模式）", nil)
+	aiEnableChk.SetChecked(aiEnabled)
+	s.aiEnableChk = aiEnableChk
+	aiEnableChk.OnChanged = func(on bool) {
+		if on {
+			aiDeviceSel.Enable()
+		} else {
+			aiDeviceSel.Disable()
+		}
+		showSettingsError(s.setAIEnabled(on), w)
+	}
+
 	calibrationEntry := widget.NewButtonWithIcon("区域校准（豆/头像）", theme.MediaPhotoIcon(), s.openCalibration)
 	diagnosticEntry := widget.NewButtonWithIcon("采集与延迟诊断 / 原帧录制", theme.MediaRecordIcon(), s.openDiagnostics)
-	general := container.NewVScroll(container.NewVBox(
+	replayChk := widget.NewCheck("开启即时回放（最近 3 分钟，1fps JPEG）", nil)
+	s.diagnosticMu.Lock()
+	replayActive := s.diagnostic != nil && s.diagnosticReplay
+	s.diagnosticMu.Unlock()
+	replayChk.SetChecked(replayActive)
+	s.settingsReplayChk = replayChk
+	replayChk.OnChanged = func(on bool) {
+		if on {
+			if s.currentDiagnostics() != nil {
+				s.diagnosticMu.Lock()
+				alreadyReplay := s.diagnosticReplay
+				s.diagnosticMu.Unlock()
+				if !alreadyReplay {
+					dialog.ShowInformation("即时回放", "当前诊断会话正在运行，请先在「采集与延迟诊断」停止后再开启即时回放。", w)
+					s.syncSettingsReplay()
+				}
+				return
+			}
+			if err := s.startDiagnostics(false, true); err != nil {
+				dialog.ShowError(err, w)
+				s.syncSettingsReplay()
+				return
+			}
+			s.refreshDiagnosticLabel()
+		} else {
+			if s.currentDiagnostics() != nil {
+				s.stopDiagnostics()
+				s.refreshDiagnosticLabel()
+			}
+		}
+	}
+	var exportReplayBtn *widget.Button
+	exportReplayBtn = widget.NewButtonWithIcon("导出即时回放（ZIP）", theme.DocumentSaveIcon(), func() {
+		s.diagnosticMu.Lock()
+		r := s.diagnosticLast
+		s.diagnosticMu.Unlock()
+		if r == nil {
+			dialog.ShowInformation("即时回放", "尚未录制即时回放。请先勾选上方「开启即时回放」，对局结束后取消勾选再导出。", w)
+			return
+		}
+		if s.currentDiagnostics() != nil {
+			s.stopDiagnostics()
+			s.syncSettingsReplay()
+			s.refreshDiagnosticLabel()
+		}
+		exportReplayBtn.Disable()
+		s.exportReplayAsync(func() (string, error) { return r.ExportReplay("") }, func(path string, err error) {
+			fyne.Do(func() {
+				if s.stopped() || s.settings != w {
+					return
+				}
+				exportReplayBtn.Enable()
+				if err != nil {
+					dialog.ShowInformation("即时回放", err.Error(), w)
+					return
+				}
+				exportSaved(w, "即时回放", path)
+			})
+		})
+	})
+	general := scrollableTab(container.NewVBox(
+		sectionCard("AI 智能识别（v0.4）", container.NewVBox(
+			aiEnableChk,
+			widget.NewLabel("推理设备（实时切换，无需重启）"),
+			aiDeviceSel,
+			aiStatusLbl,
+			wrapped("模拟器较吃 CPU 时，推荐选择“GPU + CPU 混合”或“纯独显推理（DirectML）”，将 AI 豆数与头像模型放到独立显卡执行；取消勾选即可随时切回纯代码 RGB 识别模式。"))),
 		sectionCard("我方所在边", container.NewVBox(sideSel, rememberChk,
 			wrapped("点选即生效。选的是我方，浮窗计时的是另一边；自动尚未认出时显示“待认边”。"),
 			preMatchSideCheck,
@@ -369,7 +473,9 @@ func (s *session) buildSettings(tab int) {
 			widget.NewLabel("指定对面忍者（留空自动识别）"), ninjaEntry,
 			wrapped("照美冥［五代目水影］和半藏［秽土转生］同时显示 15 秒 / 10 秒。名字和忍者点下方按钮保存。"),
 			save)),
-		sectionCard("浮窗显示", container.NewVBox(miniSel, bothChk, topChk, autoScaleChk, s.noticeToggle(w),
+		sectionCard("浮窗显示", container.NewVBox(miniSel, bothChk, topChk, autoScaleChk,
+			wrapped("关闭“仅计时器贴合文字”后，可拖动右边缘调长度、下边缘调高度和字号。"),
+			s.noticeToggle(w),
 			wrapped("Ctrl+M 随时切换仅计时器；点击仅计时器展开设置、换边、两边计时和退出，拖动可移动。"))),
 		sectionCard("外观", container.NewVBox(
 			opacityText, opacitySlider, fontScaleText, fontScaleSlider, miniOpacityText, miniOpacitySlider,
@@ -378,8 +484,10 @@ func (s *session) buildSettings(tab int) {
 		sectionCard("截图间隔", s.intervalControls(w)),
 		sectionCard("区域校准", container.NewVBox(
 			wrapped("少见分辨率识别不准时，在对局/训练场画面上自己框出豆和头像"), calibrationEntry)),
-		sectionCard("诊断", container.NewVBox(
-			wrapped("采集异常、延迟或识别问题时录制诊断，导出后反馈。"), diagnosticEntry)),
+		sectionCard("即时回放与诊断", container.NewVBox(
+			replayChk,
+			wrapped("即时回放以 1fps 保存原图与带识别标注的 JPEG（循环上限 64MiB，几乎不占 CPU）；如需录制高占用的无损 PNG 原帧或导出支持包，请点下方打开诊断窗口。"),
+			container.NewGridWithColumns(2, exportReplayBtn, diagnosticEntry))),
 	))
 	bg := canvas.NewRectangle(panelBG)
 	if s.aboutCancel != nil {
@@ -420,6 +528,7 @@ func (s *session) buildSettings(tab int) {
 // shortcuts into an open (or hidden) settings window.
 func (s *session) syncSettingsControls() {
 	s.syncSettingsSide()
+	s.syncSettingsReplay()
 	s.mu.Lock()
 	mini, both := s.miniMode, s.cfg.UI.ShowBothSides
 	s.mu.Unlock()
@@ -529,6 +638,91 @@ func (s *session) setPreMatchSideRecognition(on bool) error {
 	return snapshot.Save()
 }
 
+func (s *session) setAIEnabled(on bool) error {
+	s.mu.Lock()
+	s.cfg.UI.AIEnabled = on
+	snapshot := s.settingsSnapshotLocked()
+	s.mu.Unlock()
+	if s.aiSetEnabled != nil {
+		s.aiSetEnabled(on)
+	}
+	s.refreshAIStatusLabel()
+	return snapshot.Save()
+}
+
+func (s *session) setAIDevice(mode string) error {
+	mode = neural.NormalizeDeviceMode(mode)
+	s.mu.Lock()
+	s.cfg.UI.AIDevice = mode
+	snapshot := s.settingsSnapshotLocked()
+	s.mu.Unlock()
+	if s.aiSetDevice != nil {
+		s.aiSetDevice(mode)
+	}
+	s.refreshAIStatusLabel()
+	return snapshot.Save()
+}
+
+func (s *session) refreshAIStatusLabel() {
+	if s.aiStatusLabel == nil {
+		return
+	}
+	text := s.aiStatusText()
+	if s.aiStatusLabel.Text != text {
+		s.aiStatusLabel.SetText(text)
+	}
+}
+
+func (s *session) aiStatusText() string {
+	s.mu.Lock()
+	enabled := s.cfg.UI.AIEnabled
+	device := neural.NormalizeDeviceMode(s.cfg.UI.AIDevice)
+	s.mu.Unlock()
+
+	if !enabled {
+		return "当前状态：纯代码 RGB 识别模式（AI 已关闭，可随时重新开启）"
+	}
+	if s.aiStatus == nil {
+		return fmt.Sprintf("当前状态：AI 已开启 · 目标设备：%s", neural.DeviceModeLabel(device))
+	}
+	st := s.aiStatus()
+	if !st.Enabled {
+		return "当前状态：纯代码 RGB 识别模式（AI 已关闭，可随时重新开启）"
+	}
+	if !st.ModelsAvailable {
+		msg := "当前状态：未找到本地 models/ 模型，已自动回退纯代码模式"
+		if st.LastError != "" {
+			msg += "（" + st.LastError + "）"
+		}
+		return msg
+	}
+	provDesc := "CPU"
+	switch st.ActiveProvider {
+	case "directml":
+		provDesc = "纯独显 DirectML"
+	case "hybrid":
+		provDesc = "GPU + CPU 混合（DirectML）"
+	case "cpu":
+		provDesc = "纯 CPU"
+	}
+	var parts []string
+	parts = append(parts, "当前状态：AI 运行中 · "+provDesc)
+	if st.GPUName != "" && (st.ActiveProvider == "directml" || st.ActiveProvider == "hybrid") {
+		parts = append(parts, "显卡："+st.GPUName)
+	} else if !st.HasDirectML && (st.RequestedDevice == neural.DeviceGPU || st.RequestedDevice == neural.DeviceHybrid) {
+		parts = append(parts, "未检测到 DirectML 加速库，已自动使用 CPU")
+	}
+	if st.M0LatencyMS > 0 || st.M1LatencyMS > 0 || st.M3LatencyMS > 0 {
+		parts = append(parts, fmt.Sprintf("延迟：场景 %.1fms / 豆 %.1fms / 头像 %.1fms", st.M0LatencyMS, st.M1LatencyMS, st.M3LatencyMS))
+	} else {
+		parts = append(parts, "进入对局后自动加载推理")
+	}
+	if st.LastError != "" {
+		parts = append(parts, "提示："+st.LastError)
+	}
+	return strings.Join(parts, " · ")
+}
+
 // Caller holds s.mu. Text recognition is an optional aid, never a replacement
 // for unknown/obscured bean states or the manually selected opponent variant.
 func (s *session) textStatusText() string {
@@ -549,6 +743,21 @@ func (s *session) textStatusText() string {
 		return "本地 OCR 暂不可用，特殊豆型模板和手动选择仍可用；请到诊断查看原因"
 	default:
 		return "等候清晰对局姓名；OCR 不上传截图"
+	}
+}
+
+func (s *session) syncSettingsReplay() {
+	if s.settingsReplayChk == nil {
+		return
+	}
+	s.diagnosticMu.Lock()
+	active := s.diagnostic != nil && s.diagnosticReplay
+	s.diagnosticMu.Unlock()
+	if s.settingsReplayChk.Checked != active {
+		onChanged := s.settingsReplayChk.OnChanged
+		s.settingsReplayChk.OnChanged = nil
+		s.settingsReplayChk.SetChecked(active)
+		s.settingsReplayChk.OnChanged = onChanged
 	}
 }
 

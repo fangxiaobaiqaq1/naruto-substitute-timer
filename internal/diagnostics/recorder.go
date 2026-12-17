@@ -112,9 +112,10 @@ type observation struct {
 	LeftSlots           int          `json:"left_slots"`
 	RightSlots          int          `json:"right_slots"`
 	PlayerSide          string       `json:"player_side"`
-	PlayerName          string       `json:"player_name"`
-	OpponentName        string       `json:"opponent_name"`
-	Beads               []frame.Bead `json:"beads"`
+	PlayerName          string              `json:"player_name"`
+	OpponentName        string              `json:"opponent_name"`
+	Beads               []frame.Bead        `json:"beads"`
+	Neural              *frame.NeuralShadow `json:"neural,omitempty"`
 }
 
 type trace struct {
@@ -379,7 +380,7 @@ func (r *Recorder) observeLocked(f frame.Frame, receivedAt time.Time) (uint64, *
 		LeftNinjaCandidate: f.LeftNinjaCandidate, RightNinjaCandidate: f.RightNinjaCandidate,
 		LeftSlots: f.LeftSlots, RightSlots: f.RightSlots,
 		PlayerSide: f.PlayerSide, PlayerName: f.PlayerName, OpponentName: f.OppName,
-		Beads: append([]frame.Bead(nil), f.Beads...)}
+		Beads: append([]frame.Bead(nil), f.Beads...), Neural: f.Neural}
 	if f.Err != nil {
 		o.Error = f.Err.Error()
 	}
@@ -421,7 +422,7 @@ func (r *Recorder) observeLocked(f frame.Frame, receivedAt time.Time) (uint64, *
 			Status: f.Status, TextStatus: f.TextStatus, TextError: f.TextError, Engine: f.Engine, LayoutProfile: f.LayoutProfile,
 			LeftNinja: f.LeftNinja, RightNinja: f.RightNinja, LeftNinjaCandidate: f.LeftNinjaCandidate, RightNinjaCandidate: f.RightNinjaCandidate,
 			LeftSlots: f.LeftSlots, RightSlots: f.RightSlots, PlayerSide: f.PlayerSide, PlayerName: f.PlayerName, OpponentName: f.OppName,
-			Beads: append([]frame.Bead(nil), f.Beads...), EventState: "not available on frame; replay metadata does not infer UI event counters"}
+			Beads: append([]frame.Bead(nil), f.Beads...), Neural: f.Neural, EventState: "not available on frame; replay metadata does not infer UI event counters"}
 		r.replay.enqueueLocked(replayWork{img: f.Img, frameID: id, capturedAt: f.CapturedAt,
 			captureMethod: f.CaptureMethod, sourceWidth: bounds.Dx(), sourceHeight: bounds.Dy(), state: replayEvidence})
 	}

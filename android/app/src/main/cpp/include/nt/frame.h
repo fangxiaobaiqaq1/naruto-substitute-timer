@@ -24,6 +24,10 @@ namespace nt::hudtext {
 class Engine;
 }
 
+namespace nt::neural {
+class Engine;
+}
+
 namespace nt::frame {
 
 // 采集方式（进入指纹：不同坐标系/来源 = 新观测）。值与 Kotlin NativeCore.METHOD_* 一致。
@@ -84,8 +88,9 @@ class Pipeline {
 public:
     // 用 factory::New(factory::FromApp(cfg)) 构造引擎。失败时 Ok()==false。
     // text：再包一层对局顶部账号文字认边（hudtext::Engine，Go factory.NewLive 的安卓版）；
-    // 只有 JNI 的实时管线这样做，主机一致性工具（hostcheck）不包，识别结果与 Go factory.New 相同。
-    explicit Pipeline(const config::Config& cfg, bool text = false);
+    // neural：再包一层端侧轻量 AI 引擎（nt::neural::Engine，M0+M1+M3）；
+    // 只有 JNI 的实时管线开启 text/neural，主机一致性工具（hostcheck）保持纯代码与 Go 一致。
+    explicit Pipeline(const config::Config& cfg, bool text = false, bool neural = false);
     ~Pipeline();
 
     bool Ok() const { return engine_ != nullptr; }
@@ -106,6 +111,9 @@ public:
     void SetTextEnabled(bool enabled);
     // Live VS OCR + image-Guesser gate; no engine rebuild or delivery reset.
     void SetPreMatchSideRecognition(bool on);
+    // 端侧 AI 引擎包装（没有则 nullptr）与开关（默认开，跨 Rebuild 保留）。
+    neural::Engine* Neural() const { return neural_.get(); }
+    void SetAIEnabled(bool enabled);
 
 private:
     std::shared_ptr<engine::Engine> build(const config::Config& cfg, std::string* err);
@@ -116,6 +124,10 @@ private:
     bool textWanted_ = false;
     bool textEnabled_ = true;
     std::shared_ptr<hudtext::Engine> text_;
+    bool neuralWanted_ = false;
+    bool aiEnabled_ = true;
+    std::shared_ptr<neural::Engine> neural_;
+    std::weak_ptr<engine::Gated> gated_;
     std::string error_;
     DedupedAnalysis dedupe_;
     uint64_t sequence_ = 0;

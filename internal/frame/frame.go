@@ -59,6 +59,7 @@ type Frame struct {
 	Duplicate           bool // Identical pixels; never count as an independent confirmation.
 	Err                 error
 	Geometry            [2]SideGeometry // Left, right: what this frame used; zero if not analysed.
+	Neural              *NeuralShadow   // Optional async AI shadow-mode telemetry (read-only).
 
 	fingerprint   uint64 // Pixel/geometry/source hash computed once per capture.
 	fingerprinted bool

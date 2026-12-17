@@ -27,6 +27,7 @@ import (
 	"narutotimer/internal/diagnostics"
 	"narutotimer/internal/frame"
 	"narutotimer/internal/identity"
+	"narutotimer/internal/neural"
 	"narutotimer/internal/ninja"
 	"narutotimer/internal/sound"
 	"narutotimer/internal/updates"
@@ -60,6 +61,12 @@ type session struct {
 	updateNotice         string
 	diagnosticsState
 	performanceState
+	aiSetEnabled          func(bool)
+	aiSetDevice           func(string)
+	aiStatus              func() neural.EngineStatus
+	aiEnableChk           *widget.Check
+	aiDeviceRadio         *widget.RadioGroup
+	aiStatusLabel         *widget.Label
 	done                  chan struct{}
 	stopOnce              sync.Once
 	textControl           func(bool)
@@ -217,6 +224,16 @@ func WithTextRecognitionControl(set func(bool)) Option {
 // of battle-name OCR, including when WithTextRecognitionControl is disabled.
 func WithPreMatchSideRecognitionControl(set func(bool)) Option {
 	return func(s *session) { s.preMatchSideControl = set }
+}
+
+// WithAIControl connects the Settings UI to the live production AI engine
+// (default ON, switchable to pure-code mode and GPU/Hybrid/CPU execution).
+func WithAIControl(setEnabled func(bool), setDevice func(string), status func() neural.EngineStatus) Option {
+	return func(s *session) {
+		s.aiSetEnabled = setEnabled
+		s.aiSetDevice = setDevice
+		s.aiStatus = status
+	}
 }
 
 func WithCaptureState(state func() frame.CaptureState) Option {
@@ -890,7 +907,8 @@ func (s *session) captureOnce() {
 		_, leftBefore := s.left.LastEvent()
 		_, rightBefore := s.right.LastEvent()
 		s.observeBeads(f)
-		s.traceConfirmed(trace, leftBefore, rightBefore, time.Now())
+		confirmedAt := time.Now()
+		s.traceConfirmed(trace, leftBefore, rightBefore, confirmedAt)
 		// Formatting the debug line costs allocations on every fighting
 		// frame; build it only when debug output is on.
 		if s.cfg.DebugOn() {

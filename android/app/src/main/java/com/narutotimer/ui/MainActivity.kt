@@ -88,6 +88,7 @@ class MainActivity : Activity() {
     // 状态区。
     private lateinit var matchText: TextView
     private lateinit var loopText: TextView
+    private lateinit var aiText: TextView
     private lateinit var nativeText: TextView
     private lateinit var appOpsText: TextView
     private lateinit var restartOverlayBtn: Button
@@ -96,6 +97,7 @@ class MainActivity : Activity() {
     // 设置区。
     private lateinit var sideGroup: RadioGroup
     private lateinit var sideNoteText: TextView
+    private lateinit var aiEnabledChk: CheckBox
     private lateinit var rememberChk: CheckBox
     private lateinit var preMatchSideChk: CheckBox
     private lateinit var namesEdit: EditText
@@ -243,6 +245,7 @@ class MainActivity : Activity() {
         Ui.add(status, Ui.title(this, "实时状态"), 0f)
         matchText = Ui.text(this, "", 15f, Ui.TEXT, bold = true).also { Ui.add(status, it, 8f) }
         loopText = Ui.text(this, "", 13f, Ui.TEXT_2).also { Ui.add(status, it, 4f) }
+        aiText = Ui.text(this, "", 13f, Ui.ACCENT).also { Ui.add(status, it, 4f) }
         nativeText = Ui.text(this, "", 13f, Ui.TEXT_2).also { Ui.add(status, it, 4f) }
         appOpsText = Ui.text(this, "", 13f, Ui.TEXT_2).also { Ui.add(status, it, 4f) }
         Ui.add(content, status, 12f)
@@ -250,6 +253,12 @@ class MainActivity : Activity() {
         // 对局设置：最常用的设置不折叠。
         val basics = Ui.card(this)
         Ui.add(basics, Ui.title(this, "对局设置"), 0f)
+        aiEnabledChk = check("AI 智能识别（v0.4 端侧 NEON，默认开启）") { on ->
+            settings.aiEnabled = on
+            refreshStatus()
+        }
+        Ui.add(basics, aiEnabledChk, 6f)
+        Ui.add(basics, Ui.note(this, "默认开启：精准识别特殊能量条、6 豆忍者、242 位头像与弹窗防误触，且跳过旧版全图头像扫描更省电；关闭后立即释放模型并用回纯代码模式。"), 0f)
         Ui.add(basics, Ui.text(this, "我方所在边", 13f, Ui.TEXT_2), 10f)
         sideGroup = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
         SIDE_LABELS.forEachIndexed { i, label ->
@@ -579,6 +588,7 @@ class MainActivity : Activity() {
                 loadedNinja = ninja
             }
             syncSide()
+            aiEnabledChk.isChecked = settings.aiEnabled
             rememberChk.isChecked = settings.rememberSide
             preMatchSideChk.isChecked = settings.preMatchSideRecognition
             syncMode()
@@ -649,6 +659,7 @@ class MainActivity : Activity() {
         try {
             when (key) {
                 Settings.KEY_PLAYER_SIDE, Settings.KEY_AUTO_SIDE_RECOGNITION, Settings.KEY_PLAYER_NAMES -> syncSide()
+                Settings.KEY_AI_ENABLED -> aiEnabledChk.isChecked = settings.aiEnabled
                 Settings.KEY_REMEMBER_SIDE -> rememberChk.isChecked = settings.rememberSide
                 Settings.KEY_PRE_MATCH_SIDE_RECOGNITION -> preMatchSideChk.isChecked = settings.preMatchSideRecognition
                 Settings.KEY_POLL_INTERVAL -> if (Settings.parsePollInterval(pollIntervalEdit.text.toString()) != settings.pollIntervalMs) {
@@ -874,6 +885,14 @@ class MainActivity : Activity() {
                 st.analyzedFrames, st.droppedFrames, st.avgAnalyzeMillis, spacing, method, size, detail,
             )
         }
+
+        val ai = if (app.nativeStatus == TimerApp.NativeStatus.READY) NativeCore.aiStatus() else null
+        aiText.text = when {
+            ai != null -> ai.summary()
+            settings.aiEnabled -> "AI 智能识别：已启用（等待识别引擎就绪）"
+            else -> "识别引擎：纯代码模式（AI 已关闭）"
+        }
+        aiText.setTextColor(if (settings.aiEnabled) Ui.ACCENT else Ui.TEXT_2)
 
         nativeText.text = when (app.nativeStatus) {
             TimerApp.NativeStatus.LOADING -> getString(R.string.status_native_loading)

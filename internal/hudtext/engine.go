@@ -227,6 +227,16 @@ func (e *Engine) SetEnabled(enabled bool) {
 
 // SetPreMatchSideRecognition controls VS footer OCR independently of battle
 // title OCR. A setting change invalidates in-flight and accepted VS evidence.
+// SetSkipClassicAvatars forwards the AI fast-path hint to the wrapped Gated/RGB engine.
+func (e *Engine) SetSkipClassicAvatars(on bool) {
+	if e == nil {
+		return
+	}
+	if skipper, ok := e.inner.(interface{ SetSkipClassicAvatars(bool) }); ok {
+		skipper.SetSkipClassicAvatars(on)
+	}
+}
+
 func (e *Engine) SetPreMatchSideRecognition(on bool) {
 	e.mu.Lock()
 	if e.closed {

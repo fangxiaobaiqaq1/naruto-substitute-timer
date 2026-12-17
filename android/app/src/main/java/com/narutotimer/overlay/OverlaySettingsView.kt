@@ -16,6 +16,7 @@ import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
+import com.narutotimer.NativeCore
 import com.narutotimer.Settings
 import com.narutotimer.capture.ProjectionCaptureService
 import com.narutotimer.tracker.Session
@@ -60,9 +61,11 @@ class OverlaySettingsView(
     private val contentScroll = ScrollView(context)
     private val panels = ArrayList<View>()
     private val statusText = Ui.text(context, "悬浮窗：运行中", 14f)
+    private val aiStatusText = Ui.text(context, "", 13f, Ui.ACCENT)
 
     private val sideGroup = RadioGroup(context)
     private val sideNote = Ui.note(context, "")
+    private val aiEnabled = CheckBox(context)
     private val remember = CheckBox(context)
     private val preMatchSide = CheckBox(context)
     private val both = CheckBox(context)
@@ -108,6 +111,7 @@ class OverlaySettingsView(
                 ninja.setText(settings.ninjaQuery)
             }
             sideGroup.check(sideGroup.getChildAt(SIDES.indexOf(MainActivity.sideChoice(settings))).id)
+            aiEnabled.isChecked = settings.aiEnabled
             remember.isChecked = settings.rememberSide
             preMatchSide.isChecked = settings.preMatchSideRecognition
             // The VS footer is only read for 自动.
@@ -165,6 +169,8 @@ class OverlaySettingsView(
     /** Controller supplies the live health summary. */
     fun setStatus(text: CharSequence) {
         if (statusText.text.toString() != text.toString()) statusText.text = text
+        val ai = NativeCore.aiStatus()
+        aiStatusText.text = ai?.summary() ?: if (settings.aiEnabled) "AI 智能识别：已启用" else "识别引擎：纯代码模式（AI 已关闭）"
         updateProjectionState()
     }
 
@@ -226,7 +232,11 @@ class OverlaySettingsView(
 
     private fun buildGamePanel(): View {
         val p = panel()
-        Ui.add(p, Ui.title(context, "我方位置"), 0f)
+        aiEnabled.text = "AI 智能识别（v0.4 端侧 NEON，默认开启）"
+        aiEnabled.setOnCheckedChangeListener { _, checked -> if (!syncing) settings.aiEnabled = checked }
+        Ui.add(p, aiEnabled, 0f)
+        Ui.add(p, Ui.note(context, "默认开启：支持特殊能量条/6豆/242位头像/弹窗防误触，取消勾选可立即切回纯代码模式。"), 0f)
+        Ui.add(p, Ui.title(context, "我方位置"), 10f)
         radio(sideGroup, MainActivity.SIDE_LABELS.toList())
         sideGroup.setOnCheckedChangeListener { group, id ->
             if (syncing) return@setOnCheckedChangeListener
@@ -353,7 +363,8 @@ class OverlaySettingsView(
     private fun buildStatusPanel(): View {
         val p = panel()
         Ui.add(p, Ui.title(context, "运行状态"), 0f)
-        Ui.add(p, statusText, 8f)
+        Ui.add(p, aiStatusText, 6f)
+        Ui.add(p, statusText, 6f)
         return p
     }
 

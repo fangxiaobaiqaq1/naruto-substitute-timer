@@ -64,6 +64,15 @@ func (e *runtimeContextError) Error() string { return e.Err.Error() }
 func (e *runtimeContextError) Unwrap() error { return e.Err }
 
 func prepareLocalRuntime() (string, *runtimeModules, error) {
+	return prepareLocalRuntimeSubset(true)
+}
+
+func prepareLocalVCRuntimeOnly() (*runtimeModules, error) {
+	_, loaded, err := prepareLocalRuntimeSubset(false)
+	return loaded, err
+}
+
+func prepareLocalRuntimeSubset(loadONNX bool) (string, *runtimeModules, error) {
 	files := map[string][]byte{"onnxruntime.dll": recognitionRuntime}
 	hash := sha256.New()
 	for _, name := range runtimeLibraryNames {
@@ -93,6 +102,9 @@ func prepareLocalRuntime() (string, *runtimeModules, error) {
 		return "", nil, err
 	}
 	for _, name := range runtimeLibraryNames {
+		if !loadONNX && name == "onnxruntime.dll" {
+			continue
+		}
 		if err := ensureRuntimeFile(filepath.Join(dir, name), files[name]); err != nil {
 			return "", nil, fmt.Errorf("释放内置 %s 失败: %w", name, err)
 		}
@@ -118,6 +130,9 @@ func prepareLocalRuntime() (string, *runtimeModules, error) {
 	}
 	loaded := &runtimeModules{paths: make(map[string]string)}
 	for _, name := range runtimeLibraryNames {
+		if !loadONNX && name == "onnxruntime.dll" {
+			continue
+		}
 		path := filepath.Join(dir, name)
 		// A full path to ONNX alone does NOT constrain its dependent DLL search.
 		// Preload the complete VC dependency closure in order and exclude CWD/PATH.
@@ -133,6 +148,9 @@ func prepareLocalRuntime() (string, *runtimeModules, error) {
 			return "", nil, fmt.Errorf("OCR DLL 路径冲突: %s; 期望 %s; 实际 %s (%v)", name, path, actual, err)
 		}
 		loaded.paths[name] = actual
+	}
+	if !loadONNX {
+		return "", loaded, nil
 	}
 	return filepath.Join(dir, "onnxruntime.dll"), loaded, nil
 }

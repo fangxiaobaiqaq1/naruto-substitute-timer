@@ -37,6 +37,7 @@ type diagnosticsState struct {
 	diagnosticWriters  sync.WaitGroup
 	diagnosticLabel    *widget.Label // accessed on the Fyne thread
 	diagnosticWindow   fyne.Window
+	settingsReplayChk  *widget.Check // synced lightweight replay toggle inside Settings
 	drawTraceAvailable bool
 
 	// Protected by session.mu. Each component acknowledges the exact frame it
@@ -291,6 +292,9 @@ func (s *session) diagnosticText() string {
 	if !s.drawTraceAvailable {
 		state += "\n当前构建未接入绘制回调，端到端指标不可用。请用 build.bat 构建。"
 	}
+	if s.aiStatus != nil {
+		state += "\n" + s.aiStatusText()
+	}
 	if lastError != "" {
 		state += "\n" + lastError
 	}
@@ -337,7 +341,7 @@ func (s *session) openDiagnostics() {
 		s.diagnosticWindow = w
 		w.SetOnClosed(func() { s.diagnosticWindow = nil; s.diagnosticLabel = nil })
 		controls := s.diagnosticsControls(w)
-		w.SetContent(container.NewStack(canvas.NewRectangle(panelBG), container.NewPadded(container.NewVScroll(controls))))
+		w.SetContent(container.NewStack(canvas.NewRectangle(panelBG), container.NewPadded(scrollableTab(controls))))
 		w.Resize(fyne.NewSize(450, 480))
 	}
 	s.refreshDiagnosticLabel()
@@ -388,6 +392,7 @@ func (s *session) diagnosticsControls(w fyne.Window) fyne.CanvasObject {
 			replay.Disable()
 		}
 		s.refreshDiagnosticLabel()
+		s.syncSettingsReplay()
 		refreshBundleContents()
 	})
 	if s.currentDiagnostics() != nil {

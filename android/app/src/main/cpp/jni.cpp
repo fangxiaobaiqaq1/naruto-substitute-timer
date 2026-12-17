@@ -41,6 +41,7 @@
 #include "nt/hudtext.h"
 #include "nt/identity.h"
 #include "nt/image.h"
+#include "nt/neural.h"
 #include "nt/result.h"
 #include "nt/time.h"
 
@@ -198,6 +199,9 @@ std::atomic<bool>& g_textEnabled = *new std::atomic<bool>(true);
 std::atomic<bool>& g_preMatchSideRecognition = *new std::atomic<bool>(false);
 // 文字认边状态快照（nativeTextStatus），每帧分析后在 g_cfgMu 内更新；空 = 没有文字认边。
 std::string& g_textStatus = *new std::string;
+// 端侧轻量 AI 引擎开关（默认开；关闭后自动释放模型权重并用回纯代码模式）与状态快照。
+std::atomic<bool>& g_aiEnabled = *new std::atomic<bool>(true);
+nt::neural::AIStatus& g_aiStatus = *new nt::neural::AIStatus;
 
 // 最近一次分析的帧的几何（docs/区域校准.md 每帧几何），整帧一起替换；换引擎时清空。
 struct FrameGeometry {
@@ -314,11 +318,17 @@ jint analyzeLocked(const nt::RGBA& img, jlong capturedAtNanos, jint method, uint
     }
     nt::TimeNs at = capturedAtNanos > 0 ? static_cast<nt::TimeNs>(capturedAtNanos) : nt::NowNs();
     g_pipeline->SetTextEnabled(g_textEnabled.load(std::memory_order_relaxed));
+    g_pipeline->SetAIEnabled(g_aiEnabled.load(std::memory_order_relaxed));
     nt::frame::Frame f = g_pipeline->Analyze(&img, at, at, methodName(method));
     if (nt::hudtext::Engine* text = g_pipeline->Text()) {
         std::string status = text->Status() + "\n" + text->LastError();
         std::lock_guard<std::mutex> lock(g_cfgMu);
         g_textStatus = std::move(status);
+    }
+    if (nt::neural::Engine* ai = g_pipeline->Neural()) {
+        nt::neural::AIStatus st = ai->Status();
+        std::lock_guard<std::mutex> lock(g_cfgMu);
+        g_aiStatus = std::move(st);
     }
     if (!f.HasErr) {
         FrameGeometry g;
@@ -361,6 +371,8 @@ jboolean nativeInit(JNIEnv*, jclass) {
             g_lastGeometry = FrameGeometry{};
             g_lastError.clear();
             g_textStatus.clear();
+            g_aiStatus = nt::neural::AIStatus{};
+            g_aiStatus.enabled = g_aiEnabled.load();
         }
         nt::AssetStore::Instance().Clear();
         return JNI_TRUE;
@@ -446,20 +458,26 @@ jboolean nativeFinishAssets(JNIEnv*, jclass) {
         std::lock_guard<std::mutex> lock(g_analysisMu);
         const nt::config::Config cfg = currentConfig();
         nt::identity::SetMineNames(cfg.UI.PlayerNames);
-        // 有识别模型（nativeSetTextModel）才包文字认边：Go factory.NewLive。
-        auto p = std::make_unique<nt::frame::Pipeline>(cfg, nt::hudtext::Worker::Instance().HasLoader());
+        // 有识别模型（nativeSetTextModel / nativeSetAIModels）才包文字认边与端侧 AI 引擎。
+        auto p = std::make_unique<nt::frame::Pipeline>(cfg, nt::hudtext::Worker::Instance().HasLoader(),
+                                                       nt::neural::HasAssetLoader());
         p->SetTextEnabled(g_textEnabled.load());
+        p->SetAIEnabled(g_aiEnabled.load());
         keepNewestNames(cfg);
         if (!p->Ok()) {
             setError("engine build failed: " + p->Error());
             g_pipeline.reset();
             return JNI_FALSE;
         }
+        nt::neural::AIStatus initAI;
+        if (auto* ai = p->Neural()) initAI = ai->Status();
+        else initAI.enabled = g_aiEnabled.load();
         g_pipeline = std::move(p);
         {
             std::lock_guard<std::mutex> c(g_cfgMu);
             g_lastGeometry = FrameGeometry{};
             g_lastError.clear();
+            g_aiStatus = std::move(initAI);
         }
         NT_LOGI("pipeline ready");
         return JNI_TRUE;
@@ -868,6 +886,97 @@ void nativeReleaseTextModel(JNIEnv*, jclass) {
     }
 }
 
+// 端侧轻量 AI 模型目录（APK assets/neural/*.ntm）：进程内设一次，零拷贝映射未压缩资产，
+// 首次进入对局时按需解码预打包，关闭 AI 或调用 nativeReleaseAIModels 时立即释放内存。
+jboolean nativeSetAIModels(JNIEnv* env, jclass, jobject assetManager, jstring jdir) {
+    try {
+        if (assetManager == nullptr || jdir == nullptr) return JNI_FALSE;
+        if (nt::neural::HasAssetLoader()) return JNI_TRUE;
+        jobject ref = env->NewGlobalRef(assetManager);  // process-lifetime, matches nativeSetTextModel
+        AAssetManager* mgr = AAssetManager_fromJava(env, ref);
+        if (mgr == nullptr) {
+            env->DeleteGlobalRef(ref);
+            setError("nativeSetAIModels: no AAssetManager");
+            return JNI_FALSE;
+        }
+        std::string dir = jstr(env, jdir);
+        while (!dir.empty() && dir.back() == '/') dir.pop_back();
+        const std::string probePath = dir.empty() ? std::string("m1_beads.ntm") : (dir + "/m1_beads.ntm");
+        AAsset* probe = AAssetManager_open(mgr, probePath.c_str(), AASSET_MODE_UNKNOWN);
+        if (probe == nullptr) {
+            env->DeleteGlobalRef(ref);
+            setError("nativeSetAIModels: missing asset " + probePath);
+            return JNI_FALSE;
+        }
+        AAsset_close(probe);
+        nt::neural::SetAssetLoader([mgr, dir](const char* name, std::vector<uint8_t>& out, std::string* err) {
+            const std::string full = dir.empty() ? std::string(name) : (dir + "/" + name);
+            AAsset* a = AAssetManager_open(mgr, full.c_str(), AASSET_MODE_BUFFER);
+            if (a == nullptr) {
+                if (err != nullptr) *err = "missing asset " + full;
+                return false;
+            }
+            const void* buf = AAsset_getBuffer(a);
+            const off64_t n = AAsset_getLength64(a);
+            const bool ok = buf != nullptr && n > 0;
+            if (ok) out.assign(static_cast<const uint8_t*>(buf), static_cast<const uint8_t*>(buf) + n);
+            AAsset_close(a);
+            if (!ok && err != nullptr) *err = "read failed " + full;
+            return ok;
+        });
+        NT_LOGI("AI neural models registered: %s", dir.c_str());
+        return JNI_TRUE;
+    } catch (const std::exception& e) {
+        setError(std::string("nativeSetAIModels: ") + e.what());
+    } catch (...) {
+        setError("nativeSetAIModels: unknown exception");
+    }
+    return JNI_FALSE;
+}
+
+// AI 智能识别开关（默认开启；只写原子量 + 标记快照，下一帧生效，不阻塞 UI 线程）。
+void nativeSetAIEnabled(JNIEnv*, jclass, jboolean on) {
+    const bool enable = (on == JNI_TRUE);
+    g_aiEnabled.store(enable, std::memory_order_release);
+    std::lock_guard<std::mutex> lock(g_cfgMu);
+    g_aiStatus.enabled = enable;
+    if (!enable) g_aiStatus.lastError.clear();
+}
+
+// 端侧 AI 状态快照（不阻塞分析线程）：
+// "<enabled>\n<loaded>\n<hasM0>\n<hasM1>\n<hasM3>\n<m0Ms>\n<m1Ms>\n<m3Ms>\n<modalGated>\n<error>"
+jstring nativeAIStatus(JNIEnv* env, jclass) {
+    try {
+        if (!nt::neural::HasAssetLoader()) return nullptr;
+        nt::neural::AIStatus st;
+        {
+            std::lock_guard<std::mutex> lock(g_cfgMu);
+            st = g_aiStatus;
+        }
+        st.enabled = g_aiEnabled.load(std::memory_order_acquire);
+        char buf[256];
+        std::snprintf(buf, sizeof(buf), "%d\n%d\n%d\n%d\n%d\n%.2f\n%.2f\n%.2f\n%llu\n", st.enabled ? 1 : 0,
+                      st.loaded ? 1 : 0, st.hasM0 ? 1 : 0, st.hasM1 ? 1 : 0, st.hasM3 ? 1 : 0, st.m0Ms, st.m1Ms,
+                      st.m3Ms, static_cast<unsigned long long>(st.modalGated));
+        return newJString(env, std::string(buf) + st.lastError);
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+void nativeReleaseAIModels(JNIEnv*, jclass) {
+    try {
+        std::lock_guard<std::mutex> lock(g_analysisMu);
+        if (g_pipeline && g_pipeline->Neural()) {
+            g_pipeline->Neural()->ReleaseModels();
+            nt::neural::AIStatus st = g_pipeline->Neural()->Status();
+            std::lock_guard<std::mutex> cfg(g_cfgMu);
+            g_aiStatus = std::move(st);
+        }
+    } catch (...) {
+    }
+}
+
 jint nativeResultHeaderBytes(JNIEnv*, jclass) { return kHeaderBytes; }
 
 const JNINativeMethod kMethods[] = {
@@ -906,6 +1015,14 @@ const JNINativeMethod kMethods[] = {
      reinterpret_cast<void*>(nativeTextStatus)},
     {const_cast<char*>("nativeReleaseTextModel"), const_cast<char*>("()V"),
      reinterpret_cast<void*>(nativeReleaseTextModel)},
+    {const_cast<char*>("nativeSetAIModels"), const_cast<char*>("(Landroid/content/res/AssetManager;Ljava/lang/String;)Z"),
+     reinterpret_cast<void*>(nativeSetAIModels)},
+    {const_cast<char*>("nativeSetAIEnabled"), const_cast<char*>("(Z)V"),
+     reinterpret_cast<void*>(nativeSetAIEnabled)},
+    {const_cast<char*>("nativeAIStatus"), const_cast<char*>("()Ljava/lang/String;"),
+     reinterpret_cast<void*>(nativeAIStatus)},
+    {const_cast<char*>("nativeReleaseAIModels"), const_cast<char*>("()V"),
+     reinterpret_cast<void*>(nativeReleaseAIModels)},
 };
 
 }  // namespace

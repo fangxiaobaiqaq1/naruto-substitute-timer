@@ -224,6 +224,11 @@ class Settings(context: Context) {
         @Synchronized get() = prefs.getBoolean(KEY_PREFER_PROJECTION, true)
         set(value) = put(KEY_PREFER_PROJECTION) { putBoolean(KEY_PREFER_PROJECTION, value) }
 
+    /** v0.4.0 端侧 AI 智能识别（默认开启；关闭后切回纯代码 RGB 模式并释放 AI 模型内存）。 */
+    var aiEnabled: Boolean
+        @Synchronized get() = prefs.getBoolean(KEY_AI_ENABLED, true)
+        set(value) = put(KEY_AI_ENABLED) { putBoolean(KEY_AI_ENABLED, value) }
+
     /** 在线更新源：gitee / github。 */
     var updateSource: String
         @Synchronized get() = if (prefs.getString(KEY_UPDATE_SOURCE, "gitee") == "github") "github" else "gitee"
@@ -265,6 +270,7 @@ class Settings(context: Context) {
         const val KEY_OVERLAY_X = "overlayX"
         const val KEY_OVERLAY_Y = "overlayY"
         const val KEY_PREFER_PROJECTION = "preferProjection"
+        const val KEY_AI_ENABLED = "aiEnabled"
         const val KEY_UPDATE_SOURCE = "updateSource"
         const val KEY_AUTO_UPDATES = "autoCheckUpdates"
         const val KEY_DEBUG = "debug"

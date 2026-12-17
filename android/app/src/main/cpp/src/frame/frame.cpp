@@ -16,7 +16,9 @@
 #include "nt/identity.h"
 #include "nt/hash.h"
 #include "nt/match.h"
+#include "nt/neural.h"
 #include "nt/parallel.h"
+#include "nt/rgb.h"
 #include "nt/utf8.h"
 
 namespace nt::frame {
@@ -208,7 +210,8 @@ Frame DedupedAnalysis::analyze(const RGBA* img, engine::Engine* eng, detect::Con
     return f;
 }
 
-Pipeline::Pipeline(const config::Config& cfg, bool text) : cfg_(cfg), textWanted_(text) {
+Pipeline::Pipeline(const config::Config& cfg, bool text, bool neural)
+    : cfg_(cfg), textWanted_(text), neuralWanted_(neural) {
     // Go newSelectableSnapshotter: mode, _ := detect.ParseMode(cfg.Layout.ContentMode)
     detect::ContentMode mode = detect::ModeAuto;
     if (!detect::ParseMode(cfg_.Layout.ContentMode, mode)) {
@@ -224,19 +227,44 @@ Pipeline::Pipeline(const config::Config& cfg, bool text) : cfg_(cfg), textWanted
 
 Pipeline::~Pipeline() = default;
 
-// factory::New, wrapped by the account text reader for the live pipeline (Go factory.NewLive).
+// factory::New, wrapped by the account text reader and optional on-device AI engine for the live pipeline.
 std::shared_ptr<engine::Engine> Pipeline::build(const config::Config& cfg, std::string* err) {
     std::shared_ptr<engine::Engine> inner = factory::New(factory::FromApp(cfg), err);
-    if (inner == nullptr || !textWanted_) {
-        if (inner != nullptr) text_ = nullptr;
-        return inner;
+    if (inner == nullptr) {
+        return nullptr;
     }
-    hudtext::Worker* worker = &hudtext::Worker::Instance();
-    auto text = std::make_shared<hudtext::Engine>(inner, cfg, identity::MineNames,
-                                                  [worker](char32_t r) { return worker->Known(r); }, worker);
-    text->SetEnabled(textEnabled_);
-    text_ = text;
-    return text;
+    auto gatedPtr = std::dynamic_pointer_cast<engine::Gated>(inner);
+    gated_ = gatedPtr;
+    std::weak_ptr<rgb::Engine> rgbWeak;
+    if (gatedPtr != nullptr) {
+        rgbWeak = std::dynamic_pointer_cast<rgb::Engine>(gatedPtr->Inner);
+    }
+
+    std::shared_ptr<engine::Engine> top = inner;
+    if (textWanted_) {
+        hudtext::Worker* worker = &hudtext::Worker::Instance();
+        auto text = std::make_shared<hudtext::Engine>(top, cfg, identity::MineNames,
+                                                      [worker](char32_t r) { return worker->Known(r); }, worker);
+        text->SetEnabled(textEnabled_);
+        text_ = text;
+        top = text;
+    } else {
+        text_ = nullptr;
+    }
+
+    if (neuralWanted_ && neural::HasAssetLoader()) {
+        auto ai = std::make_shared<neural::Engine>(top, aiEnabled_);
+        if (!rgbWeak.expired()) {
+            ai->SetActiveCallback([rgbWeak](bool aiActive) {
+                if (auto r = rgbWeak.lock()) r->SetSkipClassicAvatars(aiActive);
+            });
+        }
+        neural_ = ai;
+        top = ai;
+    } else {
+        neural_ = nullptr;
+    }
+    return top;
 }
 
 void Pipeline::SetTextEnabled(bool enabled) {
@@ -247,7 +275,12 @@ void Pipeline::SetTextEnabled(bool enabled) {
 void Pipeline::SetPreMatchSideRecognition(bool on) {
     cfg_.UI.PreMatchSideRecognition = on;
     if (text_ != nullptr) text_->SetPreMatchSideRecognition(on);
-    else if (auto* gated = dynamic_cast<engine::Gated*>(engine_.get())) gated->SetPreMatchSideRecognition(on);
+    else if (auto gated = gated_.lock()) gated->SetPreMatchSideRecognition(on);
+}
+
+void Pipeline::SetAIEnabled(bool enabled) {
+    aiEnabled_ = enabled;
+    if (neural_ != nullptr) neural_->SetEnabled(enabled);
 }
 
 Frame Pipeline::Analyze(const RGBA* img, TimeNs started, TimeNs capturedAt, const std::string& method) {
@@ -290,9 +323,13 @@ void Pipeline::ResetDelivery() {
 bool Pipeline::Rebuild(const config::Config& cfg, std::string* err) {
     std::string e;
     std::shared_ptr<hudtext::Engine> previousText = text_;
+    std::shared_ptr<neural::Engine> previousNeural = neural_;
+    std::weak_ptr<engine::Gated> previousGated = gated_;
     std::shared_ptr<engine::Engine> next = build(cfg, &e);
     if (next == nullptr) {
         text_ = previousText;
+        neural_ = previousNeural;
+        gated_ = previousGated;
         if (err != nullptr) *err = e.empty() ? std::string("engine build failed") : e;
         return false;
     }

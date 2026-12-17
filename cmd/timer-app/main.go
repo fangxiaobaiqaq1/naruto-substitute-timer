@@ -16,6 +16,7 @@ import (
 	"narutotimer/internal/config"
 	"narutotimer/internal/engine/factory"
 	"narutotimer/internal/frame"
+	"narutotimer/internal/neural"
 	"narutotimer/internal/safego"
 	"narutotimer/internal/ui"
 	"narutotimer/internal/updates"
@@ -75,15 +76,17 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	defer eng.Close()
-	provider, closeCapture, controlCapture, captureState := frame.NewSelectableSnapshotterConfigStateful(eng, cfg)
-	defer closeCapture()
 	executable, _ := os.Executable()
+	aiEng := neural.NewProductionEngine(eng, executable, cfg.UI.AIEnabled, cfg.UI.AIDevice)
+	defer aiEng.Close()
+	provider, closeCapture, controlCapture, captureState := frame.NewSelectableSnapshotterConfigStateful(aiEng, cfg)
+	defer closeCapture()
 	if err := ui.Run(cfg, provider,
 		// Live region calibration (docs/区域校准.md): new boxes apply from the next frame.
-		ui.WithCalibrationApply(eng.SetCalibration),
-		ui.WithTextRecognitionControl(eng.SetEnabled),
-		ui.WithPreMatchSideRecognitionControl(eng.SetPreMatchSideRecognition),
+		ui.WithCalibrationApply(aiEng.SetCalibration),
+		ui.WithTextRecognitionControl(aiEng.SetEnabled),
+		ui.WithPreMatchSideRecognitionControl(aiEng.SetPreMatchSideRecognition),
+		ui.WithAIControl(aiEng.SetAIEnabled, aiEng.SetAIDevice, aiEng.AIStatus),
 		ui.WithCaptureConfigSelection(controlCapture),
 		ui.WithCaptureState(captureState),
 		ui.WithSupportContext(executable, cfg.Debug.Directory),

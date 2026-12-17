@@ -48,16 +48,20 @@ std::vector<detect::BeadPosition> Engine::specialPositionsForAt(const std::strin
             double avatarScale = scale;
             ninja::Tracker& tracker = nameTracker_[profileIndex][index];
             ninja::AvatarTracker* avatar = &avatarTracker_[profileIndex][index];
-            if (cal != nullptr) {
+            const bool skipClassic =
+                skipClassicAvatars_.load(std::memory_order_relaxed) && (prefer_ == "camp" || prefer_ == "duel");
+            if (cal != nullptr && cal->Portrait()) {
                 // A drawn portrait box wins over the bead-derived window.
-                if (cal->Portrait()) {
-                    avatarROI = ninja::AvatarRegionFromBox(cal->Avatar.X, cal->Avatar.Y, cal->Avatar.W, cal->Avatar.H,
-                                                           index == 0, avatarScale);
+                avatarROI = ninja::AvatarRegionFromBox(cal->Avatar.X, cal->Avatar.Y, cal->Avatar.W, cal->Avatar.H,
+                                                       index == 0, avatarScale);
+            }
+            if (!skipClassic) {
+                if (cal != nullptr) {
+                    identified[index] = tracker.ReadCalibrated(names_.get(), avatar, img, nameROI, avatarROI, scale,
+                                                               avatarScale, index == 1, at);
+                } else {
+                    identified[index] = tracker.ReadWithAvatar(names_.get(), avatar, img, nameROI, avatarROI, scale, at);
                 }
-                identified[index] = tracker.ReadCalibrated(names_.get(), avatar, img, nameROI, avatarROI, scale,
-                                                           avatarScale, index == 1, at);
-            } else {
-                identified[index] = tracker.ReadWithAvatar(names_.get(), avatar, img, nameROI, avatarROI, scale, at);
             }
             regions[index] = regionGeometry(img->Bounds(), nameROI, avatarROI, avatarScale, index == 0);
             // Only a recognized six-slot NAME permits usable slots five and six.

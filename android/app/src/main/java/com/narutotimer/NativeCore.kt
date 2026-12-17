@@ -90,17 +90,30 @@ object NativeCore {
     @JvmStatic external fun nativeTextStatus(): String?
     /** 立即释放识别模型（下次需要时再读）。 */
     @JvmStatic external fun nativeReleaseTextModel()
+    /** 端侧轻量 AI 模型目录（APK assets/neural 目录下的 ntm 模型）：在 [nativeFinishAssets] 之前调用。 */
+    @JvmStatic external fun nativeSetAIModels(assets: AssetManager, dir: String): Boolean
+    /** AI 智能识别开关（原子量，默认开，不阻塞 UI 线程，下一帧生效）。 */
+    @JvmStatic external fun nativeSetAIEnabled(on: Boolean)
+    /** AI 状态快照（换行分隔），未注册模型返回 null。用 [aiStatus]。 */
+    @JvmStatic external fun nativeAIStatus(): String?
+    /** 立即释放 AI 模型内存（下次开启 AI 且进入对局时按需重新加载）。 */
+    @JvmStatic external fun nativeReleaseAIModels()
 
     // ---- 高层 API ----
 
     /** APK assets 里的识别模型（Gradle syncRecognitionAssets 从 internal/ocr/neuraldata 同步）。 */
     const val TEXT_MODEL_ASSET = "ocr/recognizer.onnx"
+    /** APK assets 里的端侧轻量 AI 模型目录（Gradle syncRecognitionAssets 从 models/mobile 同步）。 */
+    const val AI_MODELS_DIR = "neural"
 
     /** 最近一次 native 错误（无则空串）。 */
     fun lastError(): String = nativeLastError() ?: ""
 
     /** 对局顶部账号文字认边的状态（最近一帧分析后），没有识别模型 = null。 */
     fun textStatus(): TextStatus? = nativeTextStatus()?.let(TextStatus::parse)
+
+    /** 端侧 AI 引擎状态（不阻塞分析线程），没有 AI 模型 = null。 */
+    fun aiStatus(): AIStatus? = nativeAIStatus()?.let(AIStatus::parse)
 
     fun setPlayerNames(names: List<String>) = nativeSetPlayerNames(names.toTypedArray())
 
@@ -298,6 +311,51 @@ data class TextStatus(val state: String, val error: String, val modelLoaded: Boo
         fun parse(s: String): TextStatus {
             val parts = s.split('\n')
             return TextStatus(parts.getOrElse(0) { "" }, parts.getOrElse(1) { "" }, parts.getOrElse(2) { "" } == "1")
+        }
+    }
+}
+
+/** 端侧 AI 引擎状态快照（M0 场景门控 + M1 豆数 + M3 头像）。 */
+data class AIStatus(
+    val enabled: Boolean,
+    val loaded: Boolean,
+    val hasM0: Boolean,
+    val hasM1: Boolean,
+    val hasM3: Boolean,
+    val m0Ms: Double,
+    val m1Ms: Double,
+    val m3Ms: Double,
+    val modalGated: Long,
+    val error: String,
+) {
+    fun summary(): String {
+        if (!enabled) return "识别引擎：纯代码模式（AI 已关闭）"
+        if (error.isNotBlank() && !loaded) return "AI 引擎异常：$error"
+        if (!loaded) return "AI 智能识别：已启用（进入对局自动加载 7MB NEON 引擎）"
+        val ms = buildList {
+            if (m1Ms > 0.0) add(String.format(java.util.Locale.ROOT, "M1 %.1fms", m1Ms))
+            if (m0Ms > 0.0) add(String.format(java.util.Locale.ROOT, "M0 %.1fms", m0Ms))
+            if (m3Ms > 0.0) add(String.format(java.util.Locale.ROOT, "M3 %.1fms", m3Ms))
+        }.joinToString(" · ")
+        val tail = if (ms.isNotEmpty()) "（$ms）" else "（就绪）"
+        return "AI 智能识别：NEON 运行中$tail"
+    }
+
+    companion object {
+        fun parse(s: String): AIStatus {
+            val p = s.split('\n')
+            return AIStatus(
+                enabled = p.getOrElse(0) { "1" } == "1",
+                loaded = p.getOrElse(1) { "0" } == "1",
+                hasM0 = p.getOrElse(2) { "0" } == "1",
+                hasM1 = p.getOrElse(3) { "0" } == "1",
+                hasM3 = p.getOrElse(4) { "0" } == "1",
+                m0Ms = p.getOrElse(5) { "0" }.toDoubleOrNull() ?: 0.0,
+                m1Ms = p.getOrElse(6) { "0" }.toDoubleOrNull() ?: 0.0,
+                m3Ms = p.getOrElse(7) { "0" }.toDoubleOrNull() ?: 0.0,
+                modalGated = p.getOrElse(8) { "0" }.toLongOrNull() ?: 0L,
+                error = p.getOrElse(9) { "" },
+            )
         }
     }
 }

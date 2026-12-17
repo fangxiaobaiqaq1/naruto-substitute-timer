@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -28,7 +29,10 @@ func settingsRadio(root fyne.CanvasObject) *widget.RadioGroup {
 		return settingsRadio(tabs.Selected().Content)
 	}
 	if radio, ok := root.(*widget.RadioGroup); ok {
-		return radio
+		if slices.Contains(radio.Options, "自动认边") {
+			return radio
+		}
+		return nil
 	}
 	if scroll, ok := root.(*container.Scroll); ok {
 		return settingsRadio(scroll.Content)

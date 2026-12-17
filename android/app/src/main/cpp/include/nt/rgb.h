@@ -5,6 +5,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <memory>
 #include <string>
 
@@ -27,6 +28,9 @@ public:
 
     // Prefer receives a template's explicit layout binding, or clears it at an end scene.
     void Prefer(const std::string& kind) override;
+    // When native AI (M0+M1+M3) is actively driving fight frames, skip the expensive classic
+    // 242-avatar & title NCC scan inside already-confirmed fights (still emits full SideGeometry).
+    void SetSkipClassicAvatars(bool on) { skipClassicAvatars_.store(on, std::memory_order_relaxed); }
     // AnalyzeAt uses acquisition time for retry scheduling.
     engine::Result AnalyzeAt(const RGBA* img, TimeNs at) override;
 
@@ -50,6 +54,7 @@ private:
     // [profileIndex camp=0/duel=1][side left=0/right=1]
     ninja::Tracker nameTracker_[2][2];
     ninja::AvatarTracker avatarTracker_[2][2];
+    std::atomic<bool> skipClassicAvatars_{false};
 };
 
 }  // namespace nt::rgb

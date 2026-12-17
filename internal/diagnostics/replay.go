@@ -48,9 +48,10 @@ type replayState struct {
 	LeftSlots           int          `json:"left_slots"`
 	RightSlots          int          `json:"right_slots"`
 	PlayerSide          string       `json:"player_side,omitempty"`
-	PlayerName          string       `json:"player_name,omitempty"`
-	OpponentName        string       `json:"opponent_name,omitempty"`
-	Beads               []frame.Bead `json:"beads,omitempty"`
+	PlayerName          string              `json:"player_name,omitempty"`
+	OpponentName        string              `json:"opponent_name,omitempty"`
+	Beads               []frame.Bead        `json:"beads,omitempty"`
+	Neural              *frame.NeuralShadow `json:"neural,omitempty"`
 	// Frame has no timer-event counter. This field makes absence explicit rather
 	// than inventing UI state that cannot be correlated to this source image.
 	EventState string `json:"event_state"`
@@ -440,7 +441,41 @@ func replayLines(e replayFrame) []string {
 		fmt.Sprintf("ui prepared=%s applied=%s drawn=%s", stamp(u.PreparedAt), stamp(u.AppliedAt), stamp(u.DrawnAt)),
 		"timer evidence=" + replayText(u.Unavailable),
 	}
+	if n := e.StateEvidence.Neural; n != nil && n.Enabled {
+		diffFlag := "OK"
+		if n.LeftBead.Disagreed || n.RightBead.Disagreed {
+			diffFlag = "DIFF"
+		}
+		lines = append(lines,
+			fmt.Sprintf("ai m1 L=%d(r=%d,%.0f%%) R=%d(r=%d,%.0f%%) off=%d/%d %s",
+				n.LeftBead.Lit, n.LeftBead.ClassicLit, n.LeftBead.MinProb*100,
+				n.RightBead.Lit, n.RightBead.ClassicLit, n.RightBead.MinProb*100,
+				n.LeftBead.EnergyOffset, n.RightBead.EnergyOffset, diffFlag),
+			fmt.Sprintf("ai m3 L=%s(%.2f) R=%s(%.2f) agree=%.0f%% diff=%d",
+				replayText(n.LeftAvatar.NinjaID), n.LeftAvatar.Score,
+				replayText(n.RightAvatar.NinjaID), n.RightAvatar.Score,
+				n.BeadAgreeRate*100, n.BeadDisagrees),
+			fmt.Sprintf("ai m2 hits=%s sub=%d/%d filt=%d vs=%s/%s ms=%.1f/%.1f/%.1f",
+				replayBattleHits(n.BattleHits), n.VisualSubCount, n.ClassicSubCount,
+				n.StaticSubFiltered, replayText(n.LockedLeftScroll), replayText(n.LockedRightScroll),
+				n.M1LatencyMS, n.M3LatencyMS, n.M2LatencyMS),
+		)
+	}
 	return lines
+}
+
+func replayBattleHits(hits []frame.NeuralBattleHit) string {
+	if len(hits) == 0 {
+		return "none"
+	}
+	parts := make([]string, 0, min(3, len(hits)))
+	for i, h := range hits {
+		if i >= 3 {
+			break
+		}
+		parts = append(parts, fmt.Sprintf("%s:%.2f", replayText(h.Name), h.Score))
+	}
+	return strings.Join(parts, ",")
 }
 
 func stamp(t time.Time) string {
@@ -469,15 +504,88 @@ func replayBeads(beads []frame.Bead) string {
 }
 
 func annotateReplay(src image.Image, e replayFrame) *image.RGBA {
-	const footer = 180
+	footer := 180
+	if n := e.StateEvidence.Neural; n != nil && n.Enabled {
+		footer = 240
+	}
 	b := src.Bounds()
 	out := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()+footer))
 	imagedraw.Draw(out, image.Rect(0, 0, b.Dx(), b.Dy()), src, b.Min, imagedraw.Src)
+	if n := e.StateEvidence.Neural; n != nil && n.Enabled {
+		drawReplayNeuralOverlay(out, b.Dx(), b.Dy(), n)
+	}
 	imagedraw.Draw(out, image.Rect(0, b.Dy(), b.Dx(), b.Dy()+footer), &image.Uniform{C: color.RGBA{R: 12, G: 18, B: 28, A: 255}}, image.Point{}, imagedraw.Src)
 	for y, line := range replayLines(e) {
 		drawReplayText(out, 6, b.Dy()+6+y*18, line)
 	}
 	return out
+}
+
+func drawReplayNeuralOverlay(dst *image.RGBA, w, h int, n *frame.NeuralShadow) {
+	if n.SourceWidth > 0 && n.SourceHeight > 0 {
+		sx := float64(w) / float64(n.SourceWidth)
+		sy := float64(h) / float64(n.SourceHeight)
+		scale := func(r image.Rectangle) image.Rectangle {
+			if r.Empty() {
+				return image.Rectangle{}
+			}
+			return image.Rect(
+				int(float64(r.Min.X)*sx+0.5),
+				int(float64(r.Min.Y)*sy+0.5),
+				int(float64(r.Max.X)*sx+0.5),
+				int(float64(r.Max.Y)*sy+0.5),
+			)
+		}
+		drawReplayRect(dst, scale(n.LeftBeadRect), color.RGBA{R: 56, G: 210, B: 255, A: 255}, 1)
+		drawReplayRect(dst, scale(n.RightBeadRect), color.RGBA{R: 56, G: 210, B: 255, A: 255}, 1)
+		drawReplayRect(dst, scale(n.LeftAvatarRect), color.RGBA{R: 120, G: 170, B: 255, A: 255}, 1)
+		drawReplayRect(dst, scale(n.RightAvatarRect), color.RGBA{R: 120, G: 170, B: 255, A: 255}, 1)
+	}
+	bx := float64(w) / 416.0
+	by := float64(h) / 416.0
+	for _, hit := range n.BattleHits {
+		col := color.RGBA{R: 74, G: 222, B: 128, A: 255}
+		switch hit.Group {
+		case "scroll":
+			col = color.RGBA{R: 251, G: 191, B: 36, A: 255}
+		case "summon":
+			col = color.RGBA{R: 244, G: 114, B: 182, A: 255}
+		}
+		r := image.Rect(
+			int(float64(hit.Box[0])*bx+0.5),
+			int(float64(hit.Box[1])*by+0.5),
+			int(float64(hit.Box[2])*bx+0.5),
+			int(float64(hit.Box[3])*by+0.5),
+		)
+		drawReplayRect(dst, r, col, 2)
+		ty := max(2, r.Min.Y-16)
+		drawReplayText(dst, max(2, r.Min.X), ty, fmt.Sprintf("%s %.2f", replayText(hit.Name), hit.Score))
+	}
+}
+
+func drawReplayRect(dst *image.RGBA, r image.Rectangle, c color.RGBA, thick int) {
+	r = r.Intersect(dst.Bounds())
+	if r.Empty() {
+		return
+	}
+	for t := 0; t < thick; t++ {
+		for x := r.Min.X; x < r.Max.X; x++ {
+			if image.Pt(x, r.Min.Y+t).In(dst.Bounds()) {
+				dst.SetRGBA(x, r.Min.Y+t, c)
+			}
+			if image.Pt(x, r.Max.Y-1-t).In(dst.Bounds()) {
+				dst.SetRGBA(x, r.Max.Y-1-t, c)
+			}
+		}
+		for y := r.Min.Y; y < r.Max.Y; y++ {
+			if image.Pt(r.Min.X+t, y).In(dst.Bounds()) {
+				dst.SetRGBA(r.Min.X+t, y, c)
+			}
+			if image.Pt(r.Max.X-1-t, y).In(dst.Bounds()) {
+				dst.SetRGBA(r.Max.X-1-t, y, c)
+			}
+		}
+	}
 }
 
 // A tiny deterministic bitmap keeps exported annotation readable without a

@@ -144,6 +144,16 @@ func (g *Gated) SetPreMatchSideRecognition(on bool) {
 	g.mu.Unlock()
 }
 
+// SetSkipClassicAvatars forwards the AI fast-path hint to the inner RGB engine.
+func (g *Gated) SetSkipClassicAvatars(on bool) {
+	if g == nil {
+		return
+	}
+	if skipper, ok := g.Inner.(interface{ SetSkipClassicAvatars(bool) }); ok {
+		skipper.SetSkipClassicAvatars(on)
+	}
+}
+
 // SetCalibration forwards a live region calibration to the inner engine.
 func (g *Gated) SetCalibration(c *config.RegionCalibration) {
 	if inner, ok := g.Inner.(Calibrator); ok {

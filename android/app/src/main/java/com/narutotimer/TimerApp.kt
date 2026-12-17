@@ -73,6 +73,13 @@ class TimerApp : Application() {
                 val on = settings.preMatchSideActive
                 calibrationWorker.execute { NativeCore.nativeSetPreMatchSideRecognition(on) }
             }
+            if (key == Settings.KEY_AI_ENABLED) {
+                val on = settings.aiEnabled
+                NativeCore.nativeSetAIEnabled(on)
+                if (!on) {
+                    calibrationWorker.execute { NativeCore.nativeReleaseAIModels() }
+                }
+            }
             if (key == Settings.KEY_CALIB_PROFILE || key in Settings.KEY_CALIB_RECTS) {
                 main.removeCallbacks(applyCalibration)
                 main.postDelayed(applyCalibration, CALIBRATION_DEBOUNCE_MS)

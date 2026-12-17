@@ -222,8 +222,15 @@ jobs:
           CGO_ENABLED: "1"
         run: |
           $env:Path = "C:\msys64\ucrt64\bin;$env:Path"
-          go test -race ./internal/diagnostics
-          if ($LASTEXITCODE -ne 0) { throw "Windows diagnostics tests failed" }
+          go test -race ./internal/diagnostics ./internal/neural
+          if ($LASTEXITCODE -ne 0) { throw "Windows diagnostics/neural tests failed" }
+      - name: Prepare DirectML runtime bundle
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $whlPath = Join-Path $env:RUNNER_TEMP 'onnxruntime_directml-1.24.4-cp311-cp311-win_amd64.whl'
+          python scripts\release\prepare-directml.py $whlPath
+          if ($LASTEXITCODE -ne 0) { throw "DirectML bundle preparation failed" }
       - name: Build Windows binaries
         shell: pwsh
         env:
@@ -234,14 +241,18 @@ jobs:
           $env:PKG_CONFIG_PATH = "C:\msys64\ucrt64\lib\pkgconfig"
           & .\build.bat
           if ($LASTEXITCODE -ne 0) { throw "build.bat failed" }
+          $exeBytes = (Get-Item bin\timer-app.exe).Length
+          Write-Host "Built bin\timer-app.exe: $exeBytes bytes"
+          if ($exeBytes -ge 100000000) { throw "timer-app.exe ($exeBytes bytes) exceeds Gitee 100 MB attachment limit" }
       - name: Package Windows archive
         shell: pwsh
         env:
           TAG: ${{ needs.metadata.outputs.tag }}
         run: |
           $ErrorActionPreference = 'Stop'
-          New-Item -ItemType Directory -Force -Path release-assets, release-assets\windows | Out-Null
+          New-Item -ItemType Directory -Force -Path release-assets, release-assets\windows, release-assets\windows\models | Out-Null
           Copy-Item bin\timer-app.exe, bin\timer.exe, bin\timer-gui.exe, bin\timer-lab.exe release-assets\windows
+          Copy-Item -Recurse -Force models\m0_scene, models\m1_beads, models\m3_avatar, models\directml release-assets\windows\models
           # Keep the canonical executable at the release root. The desktop
           # updater only accepts this exact asset name and GitHub's digest.
           Copy-Item bin\timer-app.exe release-assets\timer-app.exe
