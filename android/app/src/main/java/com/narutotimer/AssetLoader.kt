@@ -117,6 +117,9 @@ object AssetLoader {
         if (settings != null && !NativeCore.setCalibration(settings)) errors += "calibration: ${NativeCore.lastError()}"
         // 对局顶部账号文字认边的识别模型：native 只记下位置，第一次要读账号时才加载（nt/hudtext.h）。
         if (!NativeCore.nativeSetTextModel(am, NativeCore.TEXT_MODEL_ASSET)) errors += "text model: ${NativeCore.lastError()}"
+        // v0.4.0 端侧轻量 AI 模型（assets/neural/*.ntm）：零拷贝注册，进入对局按需加载。
+        if (!NativeCore.nativeSetAIModels(am, NativeCore.AI_MODELS_DIR)) errors += "ai models: ${NativeCore.lastError()}"
+        NativeCore.nativeSetAIEnabled(settings?.aiEnabled ?: true)
         val ready = NativeCore.nativeFinishAssets()
         val nativeError = if (ready) "" else NativeCore.lastError()
         val now = System.nanoTime()

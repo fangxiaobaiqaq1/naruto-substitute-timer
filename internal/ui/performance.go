@@ -546,7 +546,7 @@ func (s *session) performanceControls(w fyne.Window) fyne.CanvasObject {
 	header := container.NewVBox(
 		container.NewGridWithColumns(3, v.start, v.stop, v.mark),
 		v.status)
-	body := container.NewVScroll(container.NewVBox(
+	body := scrollableTab(container.NewVBox(
 		sectionCard("现在的占用", container.NewVBox(container.NewGridWithColumns(4, tiles...), v.verdict)),
 		sectionCard("谁在占用资源", v.top),
 		sectionCard("报告", container.NewVBox(

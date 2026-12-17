@@ -39,6 +39,8 @@ func (e *Engine) specialRowsAt(profile string, img *image.RGBA, positions []dete
 	var identified [2]ninja.Readout
 	var rows [2][]detect.BeadPosition
 	var geometry [2]engine.SideGeometry
+	// Caller (AnalyzeAt) holds e.mu when sampling live frames; read e.prefer without re-locking.
+	skipClassic := e.skipClassicAvatars.Load() && (e.prefer == "camp" || e.prefer == "duel")
 	// Each side touches only its own trackers and its own result slots; the
 	// shared Reader and catalog are safe for concurrent tracker calls.
 	side := func(index int, name string) {
@@ -58,14 +60,16 @@ func (e *Engine) specialRowsAt(profile string, img *image.RGBA, positions []dete
 			cal := row[0].Cal
 			nameROI, avatarROI, avatarScale := ninja.NameRegion(first, scale, index == 0), ninja.AvatarRegion(first, scale, index == 0), scale
 			tracker, avatar := &e.nameTracker[profileIndex][index], &e.avatarTracker[profileIndex][index]
-			if cal != nil {
+			if cal != nil && cal.Portrait() {
 				// A drawn portrait box wins over the bead-derived window.
-				if cal.Portrait() {
-					avatarROI, avatarScale = ninja.AvatarRegionFromBox(cal.Avatar.X, cal.Avatar.Y, cal.Avatar.W, cal.Avatar.H, index == 0)
+				avatarROI, avatarScale = ninja.AvatarRegionFromBox(cal.Avatar.X, cal.Avatar.Y, cal.Avatar.W, cal.Avatar.H, index == 0)
+			}
+			if !skipClassic {
+				if cal != nil {
+					identified[index] = tracker.ReadCalibrated(e.names, avatar, img, nameROI, avatarROI, scale, avatarScale, index == 1, at)
+				} else {
+					identified[index] = tracker.ReadWithAvatar(e.names, avatar, img, nameROI, avatarROI, scale, at)
 				}
-				identified[index] = tracker.ReadCalibrated(e.names, avatar, img, nameROI, avatarROI, scale, avatarScale, index == 1, at)
-			} else {
-				identified[index] = tracker.ReadWithAvatar(e.names, avatar, img, nameROI, avatarROI, scale, at)
 			}
 			geometry[index] = regionGeometry(img.Bounds(), nameROI, avatarROI, avatarScale, index == 0)
 			// Only a recognized six-slot NAME permits usable slots five and six.

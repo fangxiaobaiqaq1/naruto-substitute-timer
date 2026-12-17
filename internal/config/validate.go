@@ -201,6 +201,11 @@ func Validate(c Config) error {
 	default:
 		return fmt.Errorf("ui.playerSide: must be ask, left, right or auto")
 	}
+	switch c.UI.AIDevice {
+	case "", "gpu", "hybrid", "cpu":
+	default:
+		return fmt.Errorf("ui.aiDevice: must be gpu, hybrid or cpu")
+	}
 	return validateRanges(c)
 }
 

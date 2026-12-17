@@ -103,7 +103,7 @@ func (s *session) aboutControls(w fyne.Window) fyne.CanvasObject {
 	title := canvas.NewText("替身计时器", clockIdle)
 	title.TextSize = 28
 	title.TextStyle.Bold = true
-	subtitle := widget.NewLabel("纯视觉识别 · 本地 OCR · Windows x64")
+	subtitle := widget.NewLabel("纯视觉识别 · 本地 AI / OCR · Windows x64")
 	version := widget.NewLabelWithStyle(buildinfo.Version, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	status := widget.NewLabel("点击检查更新，从 " + source.Label() + " 获取最新正式版。")
 	status.Wrapping = fyne.TextWrapWord
@@ -290,13 +290,17 @@ func (s *session) aboutControls(w fyne.Window) fyne.CanvasObject {
 		dialog.ShowInformation("BUG 反馈", "已复制 QQ 群号："+support.BugReportQQGroup, w)
 	})
 	openDiagnostics := widget.NewButton("打开支持诊断", s.openDiagnostics)
+	feedbackHint := widget.NewLabel("遇到 MuMu SDK、截图或多开实例问题时，请导出支持诊断包后在群内反馈。")
+	feedbackHint.Wrapping = fyne.TextWrapWord
 	feedback := sectionCard("BUG 反馈", container.NewVBox(
 		widget.NewLabel("QQ 群："+support.BugReportQQGroup),
-		widget.NewLabel("遇到 MuMu SDK、截图或多开实例问题时，请导出支持诊断包后在群内反馈。"),
+		feedbackHint,
 		container.NewHBox(copyQQ, openDiagnostics),
 	))
 	updateCard := sectionCard("软件更新", container.NewVBox(status, detail, progress, container.NewHBox(check, action, cancelButton),
 		widget.NewSeparator(), autoUpdateCheck, widget.NewLabel("更新源"), sourceSelect))
 	history := sectionCard("更新日志", container.NewVBox(picker, date, notes))
-	return container.NewVScroll(container.NewVBox(container.NewPadded(container.NewVBox(title, subtitle, version)), feedback, updateCard, history, sectionCard("关于项目", container.NewVBox(widget.NewLabel("原创代码采用 MIT 许可；第三方组件保留各自许可。"), links))))
+	licenseNote := widget.NewLabel("原创代码采用 MIT 许可；第三方组件保留各自许可。")
+	licenseNote.Wrapping = fyne.TextWrapWord
+	return scrollableTab(container.NewVBox(container.NewPadded(container.NewVBox(title, subtitle, version)), feedback, updateCard, history, sectionCard("关于项目", container.NewVBox(licenseNote, links))))
 }

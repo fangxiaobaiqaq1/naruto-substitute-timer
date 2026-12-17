@@ -147,6 +147,8 @@ object FrameLoop {
     private fun current(run: Long): Boolean = started.get() && generation.get() == run
 
     private fun analysisLoop(app: TimerApp, run: Long) {
+        // Keep the native NEON analysis thread off throttled LITTLE cores on big.LITTLE SoCs.
+        runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_FOREGROUND) }
         val scratch = Scratch()
         var paceUntil = 0L
         while (current(run)) {

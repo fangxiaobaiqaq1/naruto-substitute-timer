@@ -268,7 +268,13 @@ type UIConfig struct {
 	MiniFloating    bool     `json:"miniFloating"`
 	MiniAutoScale   bool     `json:"miniAutoScale"`
 	GPUAcceleration bool     `json:"gpuAcceleration"`
-	PlayerNames     []string `json:"playerNames"`
+	// AIEnabled enables local ONNX AI recognition (M0 scene/modal gate + M1 beads + M3 avatars).
+	// Enabled by default in v0.4.0; disable to switch back to pure-code RGB mode.
+	AIEnabled bool `json:"aiEnabled"`
+	// AIDevice selects AI inference hardware: "gpu" (discrete GPU DirectML),
+	// "hybrid" (GPU+CPU mixed), or "cpu" (CPU only). Empty defaults to "hybrid".
+	AIDevice    string   `json:"aiDevice,omitempty"`
+	PlayerNames []string `json:"playerNames"`
 	// Last top-left corners (screen pixels) of the full overlay and the mini
 	// window; nil centres the window. Restores are clamped to a visible monitor.
 	WindowPosition *ScreenPoint `json:"windowPosition,omitempty"`
@@ -397,6 +403,8 @@ func Default() Config {
 			MiniFloating:              false,
 			MiniAutoScale:             false,
 			GPUAcceleration:           false,
+			AIEnabled:                 true,
+			AIDevice:                  "hybrid",
 			ShowNotice:                true,
 			WarnSeconds:               3,
 			// Keep the published default neutral. Users can add their own names

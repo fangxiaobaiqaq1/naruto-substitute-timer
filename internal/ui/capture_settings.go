@@ -794,7 +794,9 @@ func (s *session) captureControls(w fyne.Window) fyne.CanvasObject {
 		}()
 	})
 
-	providerForm := container.NewVBox(widget.NewLabel("采集后端"), provider, ldWindowControls, widget.NewLabel("自动按回退顺序选择；MuMu 与雷电可直接扫描实例；窗口截图使用 PrintWindow。"))
+	providerHint := widget.NewLabel("自动按回退顺序选择；MuMu 与雷电可直接扫描实例；窗口截图使用 PrintWindow。")
+	providerHint.Wrapping = fyne.TextWrapWord
+	providerForm := container.NewVBox(widget.NewLabel("采集后端"), provider, ldWindowControls, providerHint)
 	muDetails := container.NewVBox(
 		widget.NewLabel("MuMu 安装目录"), mumuRoot, browseMu,
 		widget.NewLabel("多开管理器中的实例编号（实例 0/1：第 1/2 个多开）"), mumuNumber,
@@ -819,7 +821,7 @@ func (s *session) captureControls(w fyne.Window) fyne.CanvasObject {
 	if method := captureProviderFromLabel(provider.Selected); method == capture.MethodMuMuSDK || method == capture.MethodLeidianADB {
 		refresh.OnTapped()
 	}
-	return container.NewVScroll(container.NewVBox(
+	return scrollableTab(container.NewVBox(
 		sectionCard("选择模拟器进程", container.NewVBox(providerForm, applied, draftLabel, status, refresh, container.NewStack(spacer, choices), container.NewGridWithColumns(2, test, saveSelected))),
 		muManual,
 		ldManual,

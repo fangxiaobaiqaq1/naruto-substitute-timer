@@ -1,0 +1,55 @@
+{
+  "input_name": "scene_rgb",
+  "output_name": "scene_logits",
+  "input_shape": [
+    1,
+    3,
+    96,
+    160
+  ],
+  "color_order": "RGB",
+  "scale": [
+    0.00392156862745098,
+    0.00392156862745098,
+    0.00392156862745098
+  ],
+  "mean": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "classes": [
+    {
+      "id": 0,
+      "name": "fight_duel"
+    },
+    {
+      "id": 1,
+      "name": "fight_training"
+    },
+    {
+      "id": 2,
+      "name": "pause_dialog"
+    },
+    {
+      "id": 3,
+      "name": "vs_3v3"
+    },
+    {
+      "id": 4,
+      "name": "vs_swap"
+    },
+    {
+      "id": 5,
+      "name": "pick_ban"
+    },
+    {
+      "id": 6,
+      "name": "result"
+    },
+    {
+      "id": 7,
+      "name": "lobby_other"
+    }
+  ]
+}

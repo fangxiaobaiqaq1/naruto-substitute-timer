@@ -75,10 +75,12 @@ func (s *session) intervalControls(w fyne.Window) fyne.CanvasObject {
 	row := container.NewBorder(nil, nil, widget.NewLabel("对局中截图间隔"),
 		widget.NewLabel(fmt.Sprintf("毫秒（默认 %d）", defaultPollIntervalMS)), entry)
 	measured := widget.NewLabel(s.measuredIntervalText())
+	measured.Wrapping = fyne.TextWrapWord
 	measured.Importance = widget.LowImportance
 	s.intervalLabel = measured
 	// Fyne wraps at spaces: a line break may only fall after the short first sentence.
 	note := widget.NewLabel(fmt.Sprintf("可填 %d–%d，立即生效；填 %d 就是尽快截图。", minimumPollIntervalMS, maximumPollIntervalMS, defaultPollIntervalMS))
+	note.Wrapping = fyne.TextWrapWord
 	note.Importance = widget.LowImportance
 	why := widget.NewLabel("调大更省电脑资源，但替身那一下的画面更容易被跳过。实际间隔不会小于截图加识别的耗时，见上一行。")
 	why.Wrapping = fyne.TextWrapWord
@@ -99,9 +101,13 @@ func (s *session) startIntervalRefresh() context.CancelFunc {
 				return
 			case <-tick.C:
 				text := s.measuredIntervalText()
+				aiText := s.aiStatusText()
 				postUI(func() {
 					if ctx.Err() == nil && s.intervalLabel != nil && s.intervalLabel.Text != text {
 						s.intervalLabel.SetText(text)
+					}
+					if ctx.Err() == nil && s.aiStatusLabel != nil && s.aiStatusLabel.Text != aiText {
+						s.aiStatusLabel.SetText(aiText)
 					}
 				})
 			}

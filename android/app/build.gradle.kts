@@ -12,7 +12,7 @@ val releaseVersionName = providers.environmentVariable("TIMER_VERSION").orNull
     ?.trim()
     ?.removePrefix("v")
     ?.takeIf { it.matches(Regex("\\d+\\.\\d+\\.\\d+")) }
-    ?: "0.3.9"
+    ?: "0.4.0"
 // Android (and the in-app updater) only install a higher versionCode, so it follows the tag:
 // vX.Y.Z -> X*10000 + Y*100 + Z (v0.3.9 -> 309; v0.2.9 shipped as 29). No manual bump.
 val releaseVersionCode = releaseVersionName.split('.').map(String::toInt).let { (x, y, z) -> x * 10000 + y * 100 + z }
@@ -106,7 +106,9 @@ android {
         // PNG 已经压缩；json 很小。避免 aapt 对识别模板做任何再处理。
         // 识别模型（ocr/recognizer.onnx，10.9 MB，压缩只省 8%）不压缩：native 直接映射 APK 里的字节，
         // 加载时不必先解压出一份副本。
-        noCompress += listOf("png", "onnx")
+        // 端侧轻量 AI 模型（neural/*.ntm + avatar_gallery_128d_fp16.bin，共 ~7 MB）同样不压缩，
+        // 供 native 通过 AAsset_getBuffer 零拷贝直接映射，避免启动解压耗时与内存翻倍。
+        noCompress += listOf("png", "onnx", "ntm", "bin")
     }
 
     packaging {
@@ -141,6 +143,10 @@ abstract class SyncRecognitionAssets : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val ocrModel: DirectoryProperty
 
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val neuralModels: DirectoryProperty
+
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
@@ -174,6 +180,10 @@ abstract class SyncRecognitionAssets : DefaultTask() {
                 include("recognizer.onnx", "OCR-MODEL-LICENSE.md")
                 into("ocr")
             }
+            from(neuralModels.get().asFile) {
+                include("*.ntm", "*.bin", "*.json")
+                into("neural")
+            }
         }
     }
 }
@@ -198,6 +208,7 @@ val syncRecognitionAssets = tasks.register<SyncRecognitionAssets>("syncRecogniti
     repoAssets.set(rootProject.layout.projectDirectory.dir("../assets"))
     ninjaTemplates.set(rootProject.layout.projectDirectory.dir("../internal/ninja/templates"))
     ocrModel.set(rootProject.layout.projectDirectory.dir("../internal/ocr/neuraldata"))
+    neuralModels.set(rootProject.layout.projectDirectory.dir("../models/mobile"))
 }
 
 extensions.getByType(ApplicationAndroidComponentsExtension::class.java).onVariants { variant ->

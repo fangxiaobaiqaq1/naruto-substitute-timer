@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"narutotimer/internal/config"
@@ -19,14 +20,23 @@ import (
 
 // Engine 保存同步保护的布局偏好，可并发调用。
 type Engine struct {
-	layout        engine.LayoutProvider
-	prefer        string
-	mu            sync.Mutex
-	locked        string
-	vision        config.VisionConfig
-	names         *ninja.Reader
-	nameTracker   [2][2]ninja.Tracker
-	avatarTracker [2][2]ninja.AvatarTracker
+	layout             engine.LayoutProvider
+	prefer             string
+	mu                 sync.Mutex
+	locked             string
+	vision             config.VisionConfig
+	names              *ninja.Reader
+	nameTracker        [2][2]ninja.Tracker
+	avatarTracker      [2][2]ninja.AvatarTracker
+	skipClassicAvatars atomic.Bool
+}
+
+// SetSkipClassicAvatars disables redundant classic 242-avatar & title NCC matching
+// inside already-confirmed fights when the neural AI engine (M0+M1+M3) is active.
+func (e *Engine) SetSkipClassicAvatars(on bool) {
+	if e != nil {
+		e.skipClassicAvatars.Store(on)
+	}
 }
 
 func New(layout engine.LayoutProvider) *Engine {

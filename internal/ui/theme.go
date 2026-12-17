@@ -25,6 +25,8 @@ var (
 	panelHover  = color.NRGBA{R: 30, G: 68, B: 87, A: 255}
 	panelInput  = color.NRGBA{R: 14, G: 34, B: 46, A: 255}
 	panelBorder = color.NRGBA{R: 36, G: 72, B: 90, A: 255}
+	scrollThumb = color.NRGBA{R: 92, G: 196, B: 224, A: 225}
+	scrollTrack = color.NRGBA{R: 18, G: 42, B: 56, A: 220}
 	textMuted   = color.NRGBA{R: 96, G: 122, B: 133, A: 255}
 	exitBG      = color.NRGBA{R: 58, G: 30, B: 36, A: 255}
 	exitText    = color.NRGBA{R: 255, G: 154, B: 143, A: 255}
@@ -41,8 +43,12 @@ func newChromaTheme() fyne.Theme {
 func (t chromaTheme) Color(name fyne.ThemeColorName, variant fyne.ThemeVariant) color.Color {
 	switch name {
 	case theme.ColorNameBackground, theme.ColorNameOverlayBackground, theme.ColorNameMenuBackground,
-		theme.ColorNameHeaderBackground, theme.ColorNameScrollBarBackground:
+		theme.ColorNameHeaderBackground:
 		return glassBG
+	case theme.ColorNameScrollBar:
+		return scrollThumb
+	case theme.ColorNameScrollBarBackground:
+		return scrollTrack
 	case theme.ColorNameShadow:
 		return color.NRGBA{A: 90}
 	case theme.ColorNameSeparator:
@@ -79,6 +85,15 @@ func (t chromaTheme) Icon(name fyne.ThemeIconName) fyne.Resource {
 func (t chromaTheme) Size(name fyne.ThemeSizeName) float32 {
 	switch name {
 	case theme.SizeNameInputRadius, theme.SizeNameSelectionRadius:
+		return 6
+	case theme.SizeNameScrollBar:
+		return 14
+	case theme.SizeNameScrollBarSmall:
+		// Fyne allocates 2*ScrollBarSmall for the unhovered scrollbar area.
+		// Keeping ScrollBarSmall == ScrollBar/2 avoids layout jumps on hover
+		// while giving a clear, easy-to-grab thumb.
+		return 7
+	case theme.SizeNameScrollBarRadius:
 		return 6
 	}
 	return t.base.Size(name)
