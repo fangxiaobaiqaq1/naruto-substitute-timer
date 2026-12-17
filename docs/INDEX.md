@@ -1,10 +1,10 @@
 # 项目索引：火影忍者手游替身计时器
 
-`naruto-substitute-timer` 是面向腾讯《火影忍者》手游的免费开源**替身计时器**，也可按「火影替身计时器」「火影手游替身 CD」「替身冷却倒计时」「安卓替身计时器」查找。项目通过屏幕图像识别替身豆变化，在悬浮窗显示冷却时间，提供 Windows EXE、Android APK 和源码。
+`naruto-substitute-timer` 是面向腾讯《火影忍者》手游的免费开源**替身计时器**，也可按「火影替身计时器」「火影手游替身 CD」「替身冷却倒计时」「安卓替身计时器」「火影 AI 识别模型」查找。项目自 `v0.4.0` 起内置并**开源自研端侧轻量化 HUD AI 识别模型**（`M0` 场景门控 + `M1` 替身豆/特殊能量条 + `M3` 242 忍者头像），支持 Windows DirectML（混合/独显/CPU）与 Android 零依赖原生 C++ NEON 推理，并保留纯代码规则引擎一键切换，提供 Windows EXE、Android APK、完整源码与模型权重。
 
-Repository index for an open-source **Naruto Mobile substitution cooldown timer** — also described as a substitute timer or cooldown tracker. Includes Windows / Android apps, screen capture, local OCR, RGB / NCC image recognition, and countdown overlay implementations.
+Repository index for an open-source **Naruto Mobile substitution cooldown timer** — powered by open-source on-device HUD AI models (`M0` / `M1` / `M3`, ONNX + zero-dependency mobile `NTM1`), DirectML / NEON inference, local OCR, RGB / NCC fallback recognition, and countdown overlays on Windows & Android.
 
-[返回 README](../README.md) · [下载最新版](https://github.com/fangxiaobaiqaq1/naruto-substitute-timer/releases/latest) · [官网与教程](https://hy.312166.xyz) · [GitHub 仓库](https://github.com/fangxiaobaiqaq1/naruto-substitute-timer) · [Gitee 镜像](https://gitee.com/xiaobaiqaq/naruto-substitute-timer)
+[返回 README](../README.md) · [下载最新版](https://github.com/fangxiaobaiqaq1/naruto-substitute-timer/releases/latest) · [官网与教程](https://hy.312166.xyz) · **[开源 AI 模型 (`models/`)](../models/README.md)** · [GitHub 仓库](https://github.com/fangxiaobaiqaq1/naruto-substitute-timer) · [Gitee 镜像](https://gitee.com/xiaobaiqaq/naruto-substitute-timer)
 
 ## 索引目录
 
@@ -23,9 +23,10 @@ Repository index for an open-source **Naruto Mobile substitution cooldown timer*
 
 | 搜索词 / 需求 | 本仓库对应内容 | 从这里开始 |
 | --- | --- | --- |
+| 开源 AI 模型、端侧神经网络、ONNX、DirectML、NTM1、NEON、特殊能量条/特殊色豆/6 豆识别 | 自研并开源 `M0` 场景门控 + `M1` 192×64 替身豆/能量条 + `M3` 242 忍者 128D 嵌入模型；支持 Windows DirectML（混合/独显/CPU）与 Android 原生 C++ NEON 零依赖推理 | **[开源模型说明](../models/README.md)**、[Go AI 引擎](../internal/neural)、[Android C++ NEON 引擎](../android/app/src/main/cpp/src/neural) |
 | 替身计时器、火影忍者替身计时器、火影忍者手游替身计时器、火影手游计时器 | 可直接使用的替身冷却计时应用，不只是算法示例 | [下载与使用](../README.md#下载与使用) |
-| 替身 CD、替身冷却倒计时、替身豆识别、自动替身计时 | 豆数变化观测、事件确认和冷却状态机 | [计时状态机](../internal/app/timer.go)、[对局处理](../internal/ui/run.go) |
-| 双边计时、对方替身计时、训练场计时 | 左右侧独立跟踪；可显示对方或两边计时，训练场可手动认边 | [常规设置](使用说明.md#常规设置) |
+| 替身 CD、替身冷却倒计时、替身豆识别、自动替身计时、倒计时提示音 | 豆数变化观测、事件确认、冷却状态机与自定义剩余秒数提示音 | [计时状态机](../internal/app/timer.go)、[对局处理](../internal/ui/run.go)、[音效提醒](../internal/sound) |
+| 双边计时、对方替身计时、训练场计时、截图间隔、实时性能监控、即时回放 | 左右侧独立跟踪、可调截图间隔、实时延迟与进程性能监控、设置页直出 1fps 即时回放导出 | [常规设置](使用说明.md#常规设置)、[性能监控](../internal/ui/performance.go)、[诊断说明](诊断说明.md) |
 | 安卓替身计时器、手机替身计时器、Android cooldown overlay | Android 12+ 原生应用，录屏 / 无障碍截图与悬浮卡片 | [手机版使用说明](使用说明.md#手机版android)、[Android 源码](#android-源码索引) |
 | MuMu 替身计时器、雷电替身计时器、LDPlayer 截图、多开实例 | Windows 端模拟器采集适配和实例选择 | [模拟器与多开](使用说明.md#模拟器与多开)、[采集实现](../internal/capture) |
 | OCR 自动认边、账号名识别、我方左右识别 | 本机文字识别与账号证据判定，也可手动指定左右 | [HUD 文字处理](../internal/hudtext)、[账号图片匹配](../internal/identity) |
@@ -50,12 +51,15 @@ Repository index for an open-source **Naruto Mobile substitution cooldown timer*
 
 ## Windows 源码索引
 
-主要链路：**模拟器采集 → 帧与布局处理 → 场景 / 豆 / 忍者识别 → 观测与计时状态 → Fyne 悬浮窗**。账号 OCR 为左右身份判断提供证据，不直接代替替身事件确认。
+主要链路：**模拟器采集 → 帧与布局处理 → 端侧 AI（`M0`/`M1`/`M3`）或纯代码规则识别 → 观测与计时状态 → Fyne 悬浮窗与倒计时提示音**。账号 OCR 为左右身份判断提供证据，不直接代替替身事件确认。
 
 | 模块 | 源码入口 | 职责 |
 | --- | --- | --- |
-| 正式桌面应用 | [`cmd/timer-app`](../cmd/timer-app) | 加载配置、装配采集与识别引擎、启动正式 UI；包含版本查询、自检与更新辅助模式 |
-| 引擎装配 | [`internal/engine`](../internal/engine) | 识别引擎与运行时组装入口；阅读正式应用实际使用的路径，勿将所有可选分支视为默认启用 |
+| 正式桌面应用 | [`cmd/timer-app`](../cmd/timer-app) | 加载配置、装配采集与 AI/规则识别引擎、启动正式 UI；包含版本查询、自检、更新与隔离推理进程模式 |
+| 端侧 AI 引擎与 DirectML | [`internal/neural`](../internal/neural)、[`models/`](../models/README.md) | `M0` 场景门控、`M1` Batch=2 替身豆与能量条、`M3` 242 忍者 128D 嵌入、AI 对局延续救援、混合/独显/CPU 切换、零分配裁切与单文件模型内嵌 |
+| 引擎装配 | [`internal/engine`](../internal/engine) | 识别引擎接口与传统规则引擎装配；在关闭 AI 或模型异常时提供无损秒切回退 |
+| 倒计时音效与提醒 | [`internal/sound`](../internal/sound)、[`internal/ui/warn_settings.go`](../internal/ui/warn_settings.go) | 替身剩余 N 秒默认 / 自定义 WAV 音频提醒与配置 |
+| 实时性能监控 | [`internal/ui/performance.go`](../internal/ui/performance.go) | 设置页实时采集/分析/渲染耗时与系统进程占用表格、独立性能报告 |
 | MuMu 采集 | [`internal/capture/mumu`](../internal/capture/mumu) | MuMu 原生截图 SDK、安装与实例接入 |
 | 雷电采集 | [`internal/capture/leidian`](../internal/capture/leidian) | 雷电实例、ADB / 窗口截图适配；[适配说明](leidian-adapter.md) |
 | 帧处理与坐标转换 | [`internal/frame`](../internal/frame)、[`internal/layout/transform.go`](../internal/layout/transform.go) | 帧处理，以及参考分辨率、客户区、内容区和采集区的坐标转换 |
@@ -81,7 +85,9 @@ Repository index for an open-source **Naruto Mobile substitution cooldown timer*
 | --- | --- | --- |
 | 画面采集与分析调度 | [`capture`](../android/app/src/main/java/com/narutotimer/capture) | `ProjectionCaptureService`、`ScreenshotCapture`、`FrameLoop`：录屏采集、无障碍截图回退和最新帧分析 |
 | Kotlin / JNI 边界 | [`NativeCore.kt`](../android/app/src/main/java/com/narutotimer/NativeCore.kt)、[`jni.cpp`](../android/app/src/main/cpp/jni.cpp) | Kotlin 调用原生识别核心的接口和图像缓冲区边界 |
-| 原生识别核心 | [`cpp/src`](../android/app/src/main/cpp/src)、[`cpp/include/nt`](../android/app/src/main/cpp/include/nt) | C++ 图像匹配、场景、豆、忍者、身份和 OCR / HUD 文字处理 |
+| 原生识别核心 | [`cpp/src`](../android/app/src/main/cpp/src)、[`cpp/include/nt`](../android/app/src/main/cpp/include/nt) | C++ 图像匹配、场景、豆、忍者、身份、OCR / HUD 文字处理 |
+| 原生 C++17 NEON AI 引擎 | [`cpp/src/neural`](../android/app/src/main/cpp/src/neural)、[`cpp/include/nt/neural.h`](../android/app/src/main/cpp/include/nt/neural.h)、[`models/mobile`](../models/README.md) | 零第三方依赖 `NTM1` 模型加载器、ARM64 NEON `8×12` FMLA / x86_64 AVX `6×16` 预打包 GEMM、左右并行推理与对局延续救援 |
+| 倒计时提示音 | [`WarnSound.kt`](../android/app/src/main/java/com/narutotimer/WarnSound.kt) | 替身即将转好时的可配置音频提示 |
 | 计时与会话跟踪 | [`tracker`](../android/app/src/main/java/com/narutotimer/tracker) | `SideClock`、`Session`、忍者规则和观测节奏；与桌面计时语义对应 |
 | 悬浮窗 | [`overlay`](../android/app/src/main/java/com/narutotimer/overlay) | 原生计时卡片、迷你视图和浮窗内设置 |
 | 无障碍服务生命周期 | [`service/TimerAccessibilityService.kt`](../android/app/src/main/java/com/narutotimer/service/TimerAccessibilityService.kt) | 管理明确的启停意图；服务连接本身不代表自动开启浮窗或识别 |
@@ -110,7 +116,8 @@ Repository index for an open-source **Naruto Mobile substitution cooldown timer*
 | Windows / MuMu 运行验收 | [验收清单](windows-mumu-acceptance.md) | 真实截图、识别与浮窗运行；不能只凭编译通过下结论 |
 | 替身状态机回归 | [`internal/app`](../internal/app)、[`timer_test.go`](../internal/app/timer_test.go)、[`duplicate_test.go`](../internal/app/duplicate_test.go) | 计时规则与重复观测等定向行为，不代替整机实战验证 |
 | Android 构建与检查 | [原生开发](安卓原生开发.md)、[架构契约](../android/ARCHITECTURE.md) | Kotlin / C++ 工具链、模块接口和线程约定 |
-| Android C++ 主机检查 | [`android/tools/hostcheck.sh`](../android/tools/hostcheck.sh) | 资源加载、编译链接和可运行性，不等于真实设备验收 |
+| Android C++ 主机检查 | [`android/tools/hostcheck.sh`](../android/tools/hostcheck.sh)、[`android/app/src/main/cpp/tests/neural_host_test.sh`](../android/app/src/main/cpp/tests/neural_host_test.sh)、[`jni_host_test.sh`](../android/app/src/main/cpp/tests/jni_host_test.sh) | 原生核心、C++ Neural 推理性能/生命周期、JNI 缓冲与退出竞态验证，不等于真机验收 |
+| DirectML 运行库校验打包 | [`scripts/release/prepare-directml.py`](../scripts/release/prepare-directml.py) | 按 SHA-256 校验官方 `onnxruntime-directml 1.24.4` wheel 并打包单文件内嵌资源 |
 | 豆变化到起钟链路回归 | [链路验证记录](豆变化链路修复验证.md)、[`android/tools/chaincheck/run.sh`](../android/tools/chaincheck/run.sh) | 连续观测和事件确认；部分用例依赖未分发的本地截图 |
 | Android / Go OCR 对照 | [`android/tools/ocrhost/run.sh`](../android/tools/ocrhost/run.sh)、[`android/tools/ocrcheck`](../android/tools/ocrcheck) | 本机 OCR 路径与输出对照；环境要求见原生开发文档 |
 | 校准方案检查 | [`android/tools/schemecheck/run.sh`](../android/tools/schemecheck/run.sh)、[架构契约](../android/ARCHITECTURE.md) | 方案文件编解码；相关运行环境要求以脚本及文档为准 |
@@ -148,5 +155,5 @@ Repository index for an open-source **Naruto Mobile substitution cooldown timer*
 - **功能范围是替身计时。** 不应将本项目介绍为已实现通灵、秘卷或完整奥义冷却识别，也不承诺全忍者、全分辨率或零误识别。
 - **输入是屏幕图像。** 不读取游戏内存，不注入或修改游戏；本地识别不向服务端上传截图。这些技术边界不代表获得游戏官方认可，也不是风险保证。
 - **不是公共 SDK。** Go 代码大量位于 `internal/`，不能当作可直接 `go get` 引入的公共模块；复用时需要整理依赖，并重新验证采集接口、布局、模板、阈值和计时语义。
-- **许可分开看。** 原创代码采用 [MIT](../LICENSE)；游戏素材、OCR 模型及运行依赖遵守各自条款，见 [第三方声明](../THIRD_PARTY_NOTICES.md)。不能把整包资源统一当成 MIT 授权。
+- **许可分开看。** 原创代码与自研开源 AI 模型（`models/`）采用 [MIT](../LICENSE)（`M3` 骨干微调自 Apache-2.0 的 `MobileNetV4-Conv-Small`）；游戏素材、OCR 模型及运行依赖遵守各自条款，见 [第三方声明](../THIRD_PARTY_NOTICES.md)。不能把整包资源统一当成 MIT 授权。
 - **以证据和当前实现为准。** 本索引用于定位已有功能与源码，不承诺其他游戏适配；历史记录、设计方案、实验入口和正式实现已分别标注。
