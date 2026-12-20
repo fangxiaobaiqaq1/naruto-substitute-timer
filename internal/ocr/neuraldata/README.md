@@ -22,6 +22,6 @@ Windows 10/11 x64 发布版额外内置 Microsoft Visual C++ v14 x64 运行库 1
 - `ONNX-RUNTIME-LICENSE.md`：Microsoft ONNX Runtime 的 MIT 许可。
 - `ONNX-RUNTIME-NOTICES.md`：随相同 ONNX Runtime 包提供的第三方声明。
 - Go 调用绑定 [onnxruntime_go v1.24.0](https://github.com/yalue/onnxruntime_go/tree/v1.24.0) 使用 MIT；许可随发布包的 Go 依赖许可一起分发。
-- `vcruntime/VS-COMMUNITY-LICENSE.md`、`VS-COMMUNITY-REDIST.md`：完整的 Community 开发者许可及官方再分发名单；`VC-RUNTIME-LICENSE.md` 是单独的 Runtime 最终用户许可。四个微软 DLL 仍受这些微软条款约束，不采用项目 MIT 许可。
+- `vcruntime/VS-COMMUNITY-LICENSE.md`、`VS-COMMUNITY-REDIST.md`：完整的 Community 开发者许可及官方再分发名单；`VC-RUNTIME-LICENSE.md` 是单独的 Runtime 最终用户许可。四个微软 DLL 仍受这些微软条款约束，不采用项目 MITNC-1.0 许可。
 
-本目录的上游材料保留其原许可；项目 MIT 许可不会改写第三方许可。更新文件时应同步版本、哈希和许可声明，并重新验证实际发布 EXE 的子进程识别及超时回收。
+本目录的上游材料保留其原许可；项目 MITNC-1.0 许可不会改写第三方许可。更新文件时应同步版本、哈希和许可声明，并重新验证实际发布 EXE 的子进程识别及超时回收。

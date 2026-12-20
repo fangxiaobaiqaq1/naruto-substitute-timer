@@ -155,5 +155,5 @@ Repository index for an open-source **Naruto Mobile substitution cooldown timer*
 - **功能范围是替身计时。** 不应将本项目介绍为已实现通灵、秘卷或完整奥义冷却识别，也不承诺全忍者、全分辨率或零误识别。
 - **输入是屏幕图像。** 不读取游戏内存，不注入或修改游戏；本地识别不向服务端上传截图。这些技术边界不代表获得游戏官方认可，也不是风险保证。
 - **不是公共 SDK。** Go 代码大量位于 `internal/`，不能当作可直接 `go get` 引入的公共模块；复用时需要整理依赖，并重新验证采集接口、布局、模板、阈值和计时语义。
-- **许可分开看。** 原创代码与自研开源 AI 模型（`models/`）采用 [MIT](../LICENSE)（`M3` 骨干微调自 Apache-2.0 的 `MobileNetV4-Conv-Small`）；游戏素材、OCR 模型及运行依赖遵守各自条款，见 [第三方声明](../THIRD_PARTY_NOTICES.md)。不能把整包资源统一当成 MIT 授权。
+- **许可分开看。** 原创代码与自研 AI 模型（`models/`）采用 [MITNC-1.0（MIT + NO CLAUDE）](../LICENSE)（`LicenseRef-MITNC-1.0`，禁止 Anthropic / Claude 抓取、训练与使用；`M3` 骨干微调自 Apache-2.0 的 `MobileNetV4-Conv-Small`）；游戏素材、OCR 模型及运行依赖遵守各自条款，见 [第三方声明](../THIRD_PARTY_NOTICES.md)。不能把整包资源统一混同授权。
 - **以证据和当前实现为准。** 本索引用于定位已有功能与源码，不承诺其他游戏适配；历史记录、设计方案、实验入口和正式实现已分别标注。

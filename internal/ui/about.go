@@ -301,7 +301,7 @@ func (s *session) aboutControls(w fyne.Window) fyne.CanvasObject {
 		widget.NewSeparator(), autoUpdateCheck, widget.NewLabel("更新源（软件与独立模型共用）"), sourceSelect))
 	modelCard := s.modelUpdateControls(ctx, w, source)
 	history := sectionCard("软件更新日志", container.NewVBox(picker, date, notes))
-	licenseNote := widget.NewLabel("原创代码与自研 AI 模型权重采用 MIT 许可；第三方组件保留各自许可。")
+	licenseNote := widget.NewLabel("原创代码与自研 AI 模型权重采用 MITNC-1.0（MIT + NO CLAUDE）许可；第三方组件保留各自许可。")
 	licenseNote.Wrapping = fyne.TextWrapWord
 	return scrollableTab(container.NewVBox(container.NewPadded(container.NewVBox(title, subtitle, version)), feedback, updateCard, modelCard, history, sectionCard("关于项目", container.NewVBox(licenseNote, links))))
 }

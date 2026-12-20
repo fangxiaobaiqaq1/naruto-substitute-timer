@@ -100,6 +100,7 @@ def main() -> int:
 
     inner_meta = {
         "schema_version": 1,
+        "license": "LicenseRef-MITNC-1.0",
         "model_version": args.version,
         "published_at": published_at,
         "min_app_version": args.min_app_version,
@@ -127,8 +128,13 @@ def main() -> int:
     }
     inner_meta_bytes = (json.dumps(inner_meta, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
-    desktop_gz = build_tar_gz(desktop_entries + [("model-manifest.json", inner_meta_bytes)])
-    mobile_gz = build_tar_gz(mobile_entries + [("model-manifest.json", inner_meta_bytes)])
+    extra_entries = [("model-manifest.json", inner_meta_bytes)]
+    lic_path = os.path.join(os.path.dirname(os.path.abspath(args.models_dir)), "LICENSE")
+    if os.path.isfile(lic_path):
+        with open(lic_path, "rb") as lf:
+            extra_entries.append(("LICENSE", lf.read()))
+    desktop_gz = build_tar_gz(desktop_entries + extra_entries)
+    mobile_gz = build_tar_gz(mobile_entries + extra_entries)
 
     manifest = dict(inner_meta)
     manifest["packages"] = {

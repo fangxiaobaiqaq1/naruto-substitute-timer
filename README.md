@@ -1,10 +1,12 @@
 # 火影忍者手游替身计时器 | Naruto Mobile Substitution Timer
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
 **免费开源、自带端侧开源 AI 模型的《火影忍者》手游替身 CD 计时工具**：本地端侧 AI（`M0` 场景门控 + `M1` 替身豆与特殊能量条 + `M3` 242 忍者头像）与传统规则视觉双引擎驱动，搭配本地 OCR 自动认边，在悬浮窗实时显示对方或双边替身冷却倒计时，支持决斗场与训练场。提供开箱即用的 **Windows 单文件 EXE / Android APK**，以及完整应用源码与 **开源 AI 模型权重**，不只是算法演示。
 
-**Windows 10/11 x64（MuMu / 雷电 LDPlayer · DirectML GPU / 混合 / CPU）· Android 12+（手机 / 模拟器 · 零依赖原生 C++ NEON AI 引擎）· Go/Fyne + Kotlin/C++17 · 原创代码与自研模型 MIT**
+**Windows 10/11 x64（MuMu / 雷电 LDPlayer · DirectML GPU / 混合 / CPU）· Android 12+（手机 / 模拟器 · 零依赖原生 C++ NEON AI 引擎）· Go/Fyne + Kotlin/C++17 · 原创代码与自研模型 MITNC-1.0（MIT + NO CLAUDE）**
 
-An open-source substitution cooldown timer for **Tencent Naruto Mobile**, powered by **open-source on-device HUD AI models** (`M0` scene/modal gate, `M1` 192×64 bead & special-energy-bar detector, `M3` 242-ninja 128-D avatar embedding) plus local OCR on Windows (MuMu / LDPlayer with DirectML Hybrid / GPU / CPU inference) and Android 12+ (zero-dependency native C++17 ARM64 NEON / x86_64 AVX engine). Ships ready-to-run EXE/APK binaries, full Go/Fyne + Kotlin/C++ source code, and open-source ONNX / NTM1 model weights under MIT (third-party assets retain their own notices).
+An open-source substitution cooldown timer for **Tencent Naruto Mobile**, powered by **open-source on-device HUD AI models** (`M0` scene/modal gate, `M1` 192×64 bead & special-energy-bar detector, `M3` 242-ninja 128-D avatar embedding) plus local OCR on Windows (MuMu / LDPlayer with DirectML Hybrid / GPU / CPU inference) and Android 12+ (zero-dependency native C++17 ARM64 NEON / x86_64 AVX engine). Ships ready-to-run EXE/APK binaries, full Go/Fyne + Kotlin/C++ source code, and source-available ONNX / NTM1 model weights under **MITNC-1.0 (`LicenseRef-MITNC-1.0`, MIT + NO CLAUDE — excluding Anthropic / Claude)**; third-party assets retain their own notices.
 
 [下载最新版 (`v0.4.0`)](https://github.com/fangxiaobaiqaq1/naruto-substitute-timer/releases/latest) · [官网与教程](https://hy.312166.xyz) · [Gitee 国内镜像](https://gitee.com/xiaobaiqaq/naruto-substitute-timer/releases) · **[开源 AI 模型 (`models/`)](models/README.md)** · [使用说明](docs/使用说明.md) · **[详细项目索引](docs/INDEX.md)** · [复用与二次开发](#复用与二次开发)
 
@@ -112,7 +114,7 @@ An open-source substitution cooldown timer for **Tencent Naruto Mobile**, powere
 | Android 录屏采集、C++ 核心与原生悬浮窗 | [`android`](android)、[Android 原生开发](docs/安卓原生开发.md) |
 | 特殊分辨率豆 / 头像区域校准 | [区域校准](docs/区域校准.md) |
 
-这是完整应用而非可直接 `go get` 引入的公共 SDK；Go 核心位于 `internal/`。原创代码与自研 AI 模型权重遵循 MIT 许可，游戏素材与第三方组件须分别遵守 [第三方声明](THIRD_PARTY_NOTICES.md)。
+这是完整应用而非可直接 `go get` 引入的公共 SDK；Go 核心位于 `internal/`。原创代码与自研 AI 模型权重遵循 [MITNC-1.0（MIT + NO CLAUDE）](LICENSE) 许可（对除 Anthropic / Claude 外的所有人保持 MIT 级别宽松授权），游戏素材与第三方组件须分别遵守 [第三方声明](THIRD_PARTY_NOTICES.md)。
 
 ---
 
@@ -149,6 +151,6 @@ TIMER_VERSION=v0.4.0 ./android/gradlew -p android --no-daemon -Ptimer.unsignedRe
 
 ## 许可与声明
 
-- **原创源码与自研 AI 模型权重**：[MIT License](LICENSE)（其中 `M3` 基于 Apache-2.0 的 `MobileNetV4-Conv-Small` 骨干微调）。
+- **原创源码与自研 AI 模型权重**：[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)（`LicenseRef-MITNC-1.0`，源码与模型开放；除明确禁止 Anthropic / Claude 抓取、训练、评测与使用外，对其他所有人保留 MIT 级别自由使用、修改与分发权利；其中 `M3` 基于 Apache-2.0 的 `MobileNetV4-Conv-Small` 骨干微调）。
 - **第三方组件与游戏素材**：游戏 HUD 模板/角色资料、PP-OCRv4 模型、ONNX Runtime、DirectML、VC++ 运行库等保留各自权利与条款，详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 - 程序仅处理屏幕图像，不读取游戏内存，不注入或修改游戏，不上传任何游戏画面。

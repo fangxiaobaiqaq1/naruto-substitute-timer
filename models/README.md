@@ -5,7 +5,7 @@
 - **桌面端（Windows x64）**：标准 ONNX（`INT8` CPU 量化版 + `FP32` DirectML GPU 加速版），通过 ONNX Runtime / DirectML 运行，支持 **混合（CPU+GPU）/ 纯独显 / 纯 CPU** 三档切换。
 - **移动端（Android 12+）**：静态折叠为零依赖 **`NTM1`（FP16 权重）** 格式，总计仅 **6.98 MiB** 未压缩直映 APK，由项目自研纯 C++17 ARM64 NEON `8×12` FMLA / x86_64 AVX `6×16` 内核执行，不引入任何第三方推理框架。
 
-> **开源许可说明**：本目录中的模型结构、权重文件（`.onnx` / `.ntm` / `avatar_gallery_128d*.bin`）及配套推理代码按仓库根目录 [LICENSE](../LICENSE)（MIT）开源；其中 `M3` 以 `timm` 的 `MobileNetV4-Conv-Small`（Apache-2.0）为预训练骨干微调。游戏画面元素、角色名称及商标权利仍归各自版权方所有，详见 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。
+> **许可说明（MITNC-1.0）**：本目录中的自研模型结构、权重文件（`.onnx` / `.ntm` / `avatar_gallery_128d*.bin`）、基准数据及配套推理代码采用仓库根目录 [LICENSE](../LICENSE) 的 **MIT + NO CLAUDE License（`MITNC-1.0` / `LicenseRef-MITNC-1.0`）**——除明确排除 Anthropic / Claude 及其关联方、爬虫、训练/微调/蒸馏/评测管线与产品外，对其他所有人保持 MIT 级别自由使用、修改与分发权限。其中 `M3` 以 `timm` 的 `MobileNetV4-Conv-Small`（Apache-2.0）为预训练骨干微调。游戏画面元素、角色名称及商标权利仍归各自版权方所有，详见 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。
 
 ---
 

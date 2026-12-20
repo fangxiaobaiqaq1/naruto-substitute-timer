@@ -6,3 +6,5 @@ node_modules/
 public/media/
 # 根目录 .gitignore 忽略了 *.txt；字体许可证必须跟着字体文件走
 !public/fonts/OFL.txt
+
+!public/robots.txt
