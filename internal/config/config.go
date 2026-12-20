@@ -293,6 +293,107 @@ type UIConfig struct {
 	WarnSound bool `json:"warnSound"`
 	// WarnSoundFile is an imported WAV/MP3 copy; empty uses the built-in chime.
 	WarnSoundFile string `json:"warnSoundFile,omitempty"`
+	// SubTimer configures the separate opponent-skill companion timer window.
+	SubTimer SubTimerConfig `json:"subTimer,omitempty"`
+}
+
+// NinjaCooldownOverride stores per-ninja custom cooldowns and voice nicknames.
+type NinjaCooldownOverride struct {
+	Skill1Sec     float64  `json:"skill1Sec,omitempty"`
+	Skill2Sec     float64  `json:"skill2Sec,omitempty"`
+	Skill1Aliases []string `json:"skill1Aliases,omitempty"`
+	Skill2Aliases []string `json:"skill2Aliases,omitempty"`
+}
+
+// ScrollCooldownOverride stores per-scroll custom cooldown and voice aliases.
+type ScrollCooldownOverride struct {
+	Seconds float64  `json:"seconds,omitempty"`
+	Aliases []string `json:"aliases,omitempty"`
+}
+
+// SummonAliasOverride stores per-summon custom voice/accent aliases (e.g. 螃蟹 -> 旁蟹).
+type SummonAliasOverride struct {
+	Aliases []string `json:"aliases,omitempty"`
+}
+
+// SubTimerConfig stores settings for the separate companion skill timer window
+// (skill 1, skill 2, max-level secret scroll, and fixed 15s summon).
+type SubTimerConfig struct {
+	Enabled              bool                              `json:"enabled"`
+	AlwaysOnTop          bool                              `json:"alwaysOnTop"`
+	Opacity              float64                           `json:"opacity"`
+	Position             *ScreenPoint                      `json:"position,omitempty"`
+	AutoResetOnMatchEnd  bool                              `json:"autoResetOnMatchEnd"`
+	SelectedScroll       string                            `json:"selectedScroll,omitempty"`
+	LeadTimeEnabled      bool                              `json:"leadTimeEnabled"`
+	LeadTimeSeconds      float64                           `json:"leadTimeSeconds"`
+	CustomSkill1Sec      float64                           `json:"customSkill1Sec,omitempty"`
+	CustomSkill2Sec      float64                           `json:"customSkill2Sec,omitempty"`
+	CustomScrollSec      float64                           `json:"customScrollSec,omitempty"`
+	SummonSec            float64                           `json:"summonSec"`
+	HotkeySkill1         string                            `json:"hotkeySkill1,omitempty"`
+	HotkeySkill2         string                            `json:"hotkeySkill2,omitempty"`
+	HotkeyScroll         string                            `json:"hotkeyScroll,omitempty"`
+	HotkeySummon         string                            `json:"hotkeySummon,omitempty"`
+	HotkeyReset          string                            `json:"hotkeyReset,omitempty"`
+	VoiceEnabled         bool                              `json:"voiceEnabled"`
+	VoiceEngine          string                            `json:"voiceEngine,omitempty"`   // "auto" (local default), "sensevoice", "sherpa", "cloud" (optional BYOK URL/APIKey), or "sapi"
+	VoiceLanguage        string                            `json:"voiceLanguage,omitempty"` // "zh" (普通话与各省口音), "yue" (粤语), "multi" (中粤英自动)
+	VoiceMicDevice       string                            `json:"voiceMicDevice,omitempty"`
+	VoiceMicGain         float64                           `json:"voiceMicGain,omitempty"` // 0.5..6.0 microphone input boost multiplier (1.0 = original)
+	VoiceToggleKey       string                            `json:"voiceToggleKey,omitempty"`
+	VoiceMinConfidence   float64                           `json:"voiceMinConfidence"`
+	VoiceThreshold       float64                           `json:"voiceThreshold"`
+	VoiceDebounceMS      int                               `json:"voiceDebounceMs"`
+	VoiceCloudProvider   string                            `json:"voiceCloudProvider,omitempty"` // "siliconflow", "aliyun", "zhipu", "stepfun", "groq", "custom"
+	VoiceCloudURL        string                            `json:"voiceCloudUrl,omitempty"`
+	VoiceCloudAPIKey     string                            `json:"voiceCloudApiKey,omitempty"`
+	VoiceCloudModel      string                            `json:"voiceCloudModel,omitempty"`
+	CustomSkill1Keywords []string                          `json:"customSkill1Keywords,omitempty"`
+	CustomSkill2Keywords []string                          `json:"customSkill2Keywords,omitempty"`
+	CustomScrollKeywords []string                          `json:"customScrollKeywords,omitempty"`
+	CustomSummonKeywords []string                          `json:"customSummonKeywords,omitempty"`
+	CustomResetKeywords  []string                          `json:"customResetKeywords,omitempty"`
+	CustomSummons        []string                          `json:"customSummons,omitempty"`
+	StarredScrolls       []string                          `json:"starredScrolls,omitempty"`
+	StarredScrollsInit   bool                              `json:"starredScrollsInit,omitempty"`
+	StarredSummons       []string                          `json:"starredSummons,omitempty"`
+	StarredSummonsInit   bool                              `json:"starredSummonsInit,omitempty"`
+	StarredNinjas        []string                          `json:"starredNinjas,omitempty"`
+	NinjaOverrides       map[string]NinjaCooldownOverride  `json:"ninjaOverrides,omitempty"`
+	ScrollOverrides      map[string]ScrollCooldownOverride `json:"scrollOverrides,omitempty"`
+	SummonOverrides      map[string]SummonAliasOverride    `json:"summonOverrides,omitempty"`
+}
+
+// DefaultSubTimerConfig returns the default settings for the companion timer.
+func DefaultSubTimerConfig() SubTimerConfig {
+	return SubTimerConfig{
+		Enabled:             false,
+		AlwaysOnTop:         true,
+		Opacity:             0.94,
+		AutoResetOnMatchEnd: true,
+		SelectedScroll:      "霸体",
+		LeadTimeEnabled:     false,
+		LeadTimeSeconds:     0.8,
+		SummonSec:           15,
+		HotkeySkill1:        "F1",
+		HotkeySkill2:        "F2",
+		HotkeyScroll:        "F3",
+		HotkeySummon:        "F4",
+		HotkeyReset:         "F5",
+		VoiceEnabled:        false,
+		VoiceEngine:         "auto",
+		VoiceLanguage:       "zh",
+		VoiceMicDevice:      "",
+		VoiceMicGain:        1.0,
+		VoiceToggleKey:      "F6",
+		VoiceMinConfidence:  0.55,
+		VoiceThreshold:      0.25,
+		VoiceDebounceMS:     1200,
+		VoiceCloudProvider:  "siliconflow",
+		VoiceCloudURL:       "https://api.siliconflow.cn/v1/audio/transcriptions",
+		VoiceCloudModel:     "FunAudioLLM/SenseVoiceSmall",
+	}
 }
 
 type ScreenPoint struct {
@@ -407,6 +508,7 @@ func Default() Config {
 			AIDevice:                  "hybrid",
 			ShowNotice:                true,
 			WarnSeconds:               3,
+			SubTimer:                  DefaultSubTimerConfig(),
 			// Keep the published default neutral. Users can add their own names
 			// in config.json or through the settings window.
 			PlayerNames: []string{},

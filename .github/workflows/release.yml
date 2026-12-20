@@ -108,6 +108,11 @@ jobs:
           set -euo pipefail
           "$ANDROID_SDKMANAGER" "platforms;android-35" "build-tools;${ANDROID_BUILD_TOOLS_VERSION}" \
             "cmake;${ANDROID_CMAKE_VERSION}" "ndk;${ANDROID_NDK_VERSION}"
+      - name: Prepare Android voice runtime (Zipformer + Silero VAD + GTCRN)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/release/prepare-voice.py --android --cache-dir "$RUNNER_TEMP/sherpa"
       - name: Build unsigned release APK
         working-directory: android
         env:
@@ -180,6 +185,12 @@ jobs:
             --out release-assets/naruto-timer-universal.apk "$unsigned"
           "$ANDROID_BUILD_TOOLS/apksigner" verify --verbose --print-certs release-assets/naruto-timer-universal.apk
           "$ANDROID_BUILD_TOOLS/zipalign" -c -P 16 4 release-assets/naruto-timer-universal.apk
+          apk_bytes="$(wc -c < release-assets/naruto-timer-universal.apk)"
+          echo "Signed release-assets/naruto-timer-universal.apk: ${apk_bytes} bytes"
+          if (( apk_bytes >= 100000000 )); then
+            echo "::error::naruto-timer-universal.apk (${apk_bytes} bytes) exceeds Gitee 100 MB attachment limit"
+            exit 1
+          fi
       - name: Remove keystore
         if: always()
         shell: bash
@@ -216,14 +227,16 @@ jobs:
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-glfw
             mingw-w64-ucrt-x86_64-pkgconf
-      - name: Test diagnostics on Windows
+      - name: Test core packages on Windows
         shell: pwsh
         env:
           CGO_ENABLED: "1"
         run: |
           $env:Path = "C:\msys64\ucrt64\bin;$env:Path"
-          go test -race ./internal/diagnostics ./internal/neural
-          if ($LASTEXITCODE -ne 0) { throw "Windows diagnostics/neural tests failed" }
+          go test -race ./internal/diagnostics ./internal/neural ./internal/config ./internal/catalog ./internal/subtimer ./internal/hotkey ./internal/storage ./internal/cacheprune ./internal/support ./internal/voice
+          if ($LASTEXITCODE -ne 0) { throw "Windows core tests failed" }
+          go test -race ./internal/ocr -run TestRuntimeDigestsMatchEmbeddedFiles
+          if ($LASTEXITCODE -ne 0) { throw "Windows OCR digest test failed" }
       - name: Prepare DirectML runtime bundle
         shell: pwsh
         run: |
@@ -231,6 +244,13 @@ jobs:
           $whlPath = Join-Path $env:RUNNER_TEMP 'onnxruntime_directml-1.24.4-cp311-cp311-win_amd64.whl'
           python scripts\release\prepare-directml.py $whlPath
           if ($LASTEXITCODE -ne 0) { throw "DirectML bundle preparation failed" }
+      - name: Prepare Windows voice runtime (Zipformer + Silero VAD + GTCRN)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $voiceCache = Join-Path $env:RUNNER_TEMP 'sherpa'
+          python scripts\release\prepare-voice.py --windows --cache-dir $voiceCache
+          if ($LASTEXITCODE -ne 0) { throw "Windows voice runtime preparation failed" }
       - name: Build Windows binaries
         shell: pwsh
         env:

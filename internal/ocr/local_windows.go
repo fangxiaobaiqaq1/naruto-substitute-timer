@@ -20,8 +20,8 @@ import (
 //go:embed neuraldata/recognizer.onnx
 var recognitionModel []byte
 
-//go:embed neuraldata/onnxruntime.dll
-var recognitionRuntime []byte
+//go:embed neuraldata/onnxruntime.dll.gz
+var recognitionRuntimeGz []byte
 
 const helperArgument = "--timer-local-ocr-worker-v1"
 

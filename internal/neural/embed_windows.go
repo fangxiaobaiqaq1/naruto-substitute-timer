@@ -6,6 +6,8 @@ import (
 	_ "embed"
 	"os"
 	"sync"
+
+	"narutotimer/internal/cacheprune"
 )
 
 //go:embed embedded/models.tar.gz
@@ -34,6 +36,7 @@ func ensureEmbeddedModelsDir() string {
 		dir, err := ensureEmbeddedBundleInto(cache, embeddedModelsTarGz, embeddedDirectMLTarGz)
 		if err == nil {
 			embeddedRoot = dir
+			cacheprune.RegisterAndPruneAsync("neural", dir)
 		}
 	})
 	return embeddedRoot

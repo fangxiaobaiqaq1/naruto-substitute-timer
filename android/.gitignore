@@ -5,3 +5,7 @@ app/.cxx/
 local.properties
 *.iml
 .idea/
+app/libs/sherpa-onnx-classes.jar
+app/src/main/jniLibs/
+app/src/main/assets/kws/
+app/src/main/assets/asr/

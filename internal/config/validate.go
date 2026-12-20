@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"math"
 	"strings"
+
+	"narutotimer/internal/hotkey"
 )
 
 func Validate(c Config) error {
@@ -206,7 +208,76 @@ func Validate(c Config) error {
 	default:
 		return fmt.Errorf("ui.aiDevice: must be gpu, hybrid or cpu")
 	}
+	if err := validateSubTimer(c.UI.SubTimer); err != nil {
+		return err
+	}
 	return validateRanges(c)
+}
+
+func validateSubTimer(st SubTimerConfig) error {
+	if st.Opacity != 0 && (st.Opacity < 0.40 || st.Opacity > 1.00) {
+		return fmt.Errorf("ui.subTimer.opacity: must be in [0.40,1.00]")
+	}
+	for name, sec := range map[string]float64{
+		"ui.subTimer.customSkill1Sec": st.CustomSkill1Sec,
+		"ui.subTimer.customSkill2Sec": st.CustomSkill2Sec,
+		"ui.subTimer.customScrollSec": st.CustomScrollSec,
+	} {
+		if sec < 0 || sec > 120 {
+			return fmt.Errorf("%s: must be in [0,120]", name)
+		}
+	}
+	if st.SummonSec != 0 && (st.SummonSec < 1 || st.SummonSec > 120) {
+		return fmt.Errorf("ui.subTimer.summonSec: must be in [1,120]")
+	}
+	if st.LeadTimeSeconds < 0 || st.LeadTimeSeconds > 10 {
+		return fmt.Errorf("ui.subTimer.leadTimeSeconds: must be in [0,10]")
+	}
+	switch st.VoiceEngine {
+	case "", "auto", "sensevoice", "sherpa", "cloud", "sapi":
+	default:
+		return fmt.Errorf("ui.subTimer.voiceEngine: must be auto, sensevoice, sherpa, cloud, or sapi")
+	}
+	if st.VoiceMicGain != 0 && (st.VoiceMicGain < 0.5 || st.VoiceMicGain > 6.0) {
+		return fmt.Errorf("ui.subTimer.voiceMicGain: must be in [0.5,6.0]")
+	}
+	switch st.VoiceLanguage {
+	case "", "zh", "yue", "multi", "auto":
+	default:
+		return fmt.Errorf("ui.subTimer.voiceLanguage: must be zh, yue, or multi")
+	}
+	if st.VoiceMinConfidence != 0 && (st.VoiceMinConfidence < 0.20 || st.VoiceMinConfidence > 0.95) {
+		return fmt.Errorf("ui.subTimer.voiceMinConfidence: must be in [0.20,0.95]")
+	}
+	if st.VoiceThreshold != 0 && (st.VoiceThreshold < 0.05 || st.VoiceThreshold > 0.90) {
+		return fmt.Errorf("ui.subTimer.voiceThreshold: must be in [0.05,0.90]")
+	}
+	if st.VoiceDebounceMS < 0 || st.VoiceDebounceMS > 10000 {
+		return fmt.Errorf("ui.subTimer.voiceDebounceMs: must be in [0,10000]")
+	}
+	for k, ov := range st.NinjaOverrides {
+		if ov.Skill1Sec < 0 || ov.Skill1Sec > 120 || ov.Skill2Sec < 0 || ov.Skill2Sec > 120 {
+			return fmt.Errorf("ui.subTimer.ninjaOverrides[%q]: skill seconds must be in [0,120]", k)
+		}
+	}
+	for k, ov := range st.ScrollOverrides {
+		if ov.Seconds < 0 || ov.Seconds > 120 {
+			return fmt.Errorf("ui.subTimer.scrollOverrides[%q]: seconds must be in [0,120]", k)
+		}
+	}
+	for name, spec := range map[string]string{
+		"ui.subTimer.hotkeySkill1":   st.HotkeySkill1,
+		"ui.subTimer.hotkeySkill2":   st.HotkeySkill2,
+		"ui.subTimer.hotkeyScroll":   st.HotkeyScroll,
+		"ui.subTimer.hotkeySummon":   st.HotkeySummon,
+		"ui.subTimer.hotkeyReset":    st.HotkeyReset,
+		"ui.subTimer.voiceToggleKey": st.VoiceToggleKey,
+	} {
+		if _, err := hotkey.ParseKeySpec(spec); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+	}
+	return nil
 }
 
 // captureMethod reports whether method is an accepted capture method name.

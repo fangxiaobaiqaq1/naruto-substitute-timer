@@ -12,7 +12,7 @@ val releaseVersionName = providers.environmentVariable("TIMER_VERSION").orNull
     ?.trim()
     ?.removePrefix("v")
     ?.takeIf { it.matches(Regex("\\d+\\.\\d+\\.\\d+")) }
-    ?: "0.4.0"
+    ?: "0.4.1"
 // Android (and the in-app updater) only install a higher versionCode, so it follows the tag:
 // vX.Y.Z -> X*10000 + Y*100 + Z (v0.3.9 -> 309; v0.2.9 shipped as 29). No manual bump.
 val releaseVersionCode = releaseVersionName.split('.').map(String::toInt).let { (x, y, z) -> x * 10000 + y * 100 + z }
@@ -108,7 +108,7 @@ android {
         // 加载时不必先解压出一份副本。
         // 端侧轻量 AI 模型（neural/*.ntm + avatar_gallery_128d_fp16.bin，共 ~7 MB）同样不压缩，
         // 供 native 通过 AAsset_getBuffer 零拷贝直接映射，避免启动解压耗时与内存翻倍。
-        noCompress += listOf("png", "onnx", "ntm", "bin")
+        noCompress += listOf("png", "onnx", "ntm", "bin", "dat")
     }
 
     packaging {
@@ -118,6 +118,10 @@ android {
 
 kotlin {
     jvmToolchain(17)
+}
+
+dependencies {
+    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.jar"))))
 }
 
 // 把仓库根目录的识别资源同步进 APK assets（生成目录，不污染 src/main/assets）。
@@ -168,7 +172,7 @@ abstract class SyncRecognitionAssets : DefaultTask() {
                 into("avatars")
             }
             from(assets.resolve("game")) {
-                include("*.json")
+                include("*.json", "*.tsv")
                 into("game")
             }
             from(ninja) {

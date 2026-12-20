@@ -1,6 +1,7 @@
 package com.narutotimer.overlay
 
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Typeface
 import android.text.InputType
@@ -19,9 +20,11 @@ import android.widget.TextView
 import com.narutotimer.NativeCore
 import com.narutotimer.Settings
 import com.narutotimer.capture.ProjectionCaptureService
+import com.narutotimer.service.TimerAccessibilityService
 import com.narutotimer.tracker.Session
 import com.narutotimer.ui.CalibrationActivity
 import com.narutotimer.ui.MainActivity
+import com.narutotimer.ui.SubTimerSettingsActivity
 import com.narutotimer.ui.Ui
 import java.util.Locale
 import kotlin.math.min
@@ -66,6 +69,7 @@ class OverlaySettingsView(
     private val sideGroup = RadioGroup(context)
     private val sideNote = Ui.note(context, "")
     private val aiEnabled = CheckBox(context)
+    private val subTimerEnabled = CheckBox(context)
     private val remember = CheckBox(context)
     private val preMatchSide = CheckBox(context)
     private val both = CheckBox(context)
@@ -112,6 +116,7 @@ class OverlaySettingsView(
             }
             sideGroup.check(sideGroup.getChildAt(SIDES.indexOf(MainActivity.sideChoice(settings))).id)
             aiEnabled.isChecked = settings.aiEnabled
+            subTimerEnabled.isChecked = TimerAccessibilityService.instance?.isSubTimerRunning == true || settings.subTimerEnabled
             remember.isChecked = settings.rememberSide
             preMatchSide.isChecked = settings.preMatchSideRecognition
             // The VS footer is only read for 自动.
@@ -236,6 +241,21 @@ class OverlaySettingsView(
         aiEnabled.setOnCheckedChangeListener { _, checked -> if (!syncing) settings.aiEnabled = checked }
         Ui.add(p, aiEnabled, 0f)
         Ui.add(p, Ui.note(context, "默认开启：支持特殊能量条/6豆/242位头像/弹窗防误触，取消勾选可立即切回纯代码模式。"), 0f)
+        subTimerEnabled.text = "独立副计时窗（对面技能 / 秘卷 / 15s通灵 / 离线语音）"
+        subTimerEnabled.setOnCheckedChangeListener { _, checked ->
+            if (syncing) return@setOnCheckedChangeListener
+            val svc = TimerAccessibilityService.instance
+            if (checked) svc?.startSubTimerOverlay() else svc?.stopSubTimerOverlay()
+        }
+        Ui.add(p, subTimerEnabled, 6f)
+        Ui.add(p, Ui.button(context, "副计时设置（提前冷却 · 麦克风 · 冷却表）") {
+            callbacks.onClose()
+            runCatching {
+                context.startActivity(Intent(context, SubTimerSettingsActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                })
+            }
+        }, 4f)
         Ui.add(p, Ui.title(context, "我方位置"), 10f)
         radio(sideGroup, MainActivity.SIDE_LABELS.toList())
         sideGroup.setOnCheckedChangeListener { group, id ->

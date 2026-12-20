@@ -11,6 +11,15 @@ var Templates embed.FS
 //go:embed game/substitutes.json
 var SubstituteCatalog []byte
 
+//go:embed game/vision_catalog.json
+var VisionCatalog []byte
+
+//go:embed game/secret_scrolls.json
+var SecretScrolls []byte
+
+//go:embed game/hanzi_ppinyin.tsv
+var HanziPPinyin []byte
+
 // ASAvatars is the official-index-verified A/S base roster and the skins linked
 // to those bases. It is intentionally a bounded subset, not the 529-image
 // external corpus. Runtime recognition owns its own internal embed so it can

@@ -4,12 +4,14 @@ package ocr
 
 import (
 	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -19,6 +21,7 @@ import (
 
 	"golang.org/x/sys/windows"
 	"narutotimer/internal/buildinfo"
+	"narutotimer/internal/cacheprune"
 )
 
 //go:embed neuraldata/vcruntime/*.dll
@@ -73,7 +76,19 @@ func prepareLocalVCRuntimeOnly() (*runtimeModules, error) {
 }
 
 func prepareLocalRuntimeSubset(loadONNX bool) (string, *runtimeModules, error) {
-	files := map[string][]byte{"onnxruntime.dll": recognitionRuntime}
+	files := map[string][]byte{}
+	if loadONNX {
+		gz, err := gzip.NewReader(bytes.NewReader(recognitionRuntimeGz))
+		if err != nil {
+			return "", nil, fmt.Errorf("解压内置 onnxruntime.dll 失败: %w", err)
+		}
+		raw, err := io.ReadAll(gz)
+		_ = gz.Close()
+		if err != nil {
+			return "", nil, fmt.Errorf("解压内置 onnxruntime.dll 失败: %w", err)
+		}
+		files["onnxruntime.dll"] = raw
+	}
 	hash := sha256.New()
 	for _, name := range runtimeLibraryNames {
 		if name != "onnxruntime.dll" {
@@ -150,8 +165,10 @@ func prepareLocalRuntimeSubset(loadONNX bool) (string, *runtimeModules, error) {
 		loaded.paths[name] = actual
 	}
 	if !loadONNX {
+		cacheprune.RegisterAndPruneAsync("ocr", dir)
 		return "", loaded, nil
 	}
+	cacheprune.RegisterAndPruneAsync("ocr", dir)
 	return filepath.Join(dir, "onnxruntime.dll"), loaded, nil
 }
 

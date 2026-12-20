@@ -1,17 +1,21 @@
 package ocr
 
 import (
+	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
 // The precomputed digests name the extraction directory and must describe the
 // exact embedded files (checked on every platform, not only Windows).
 func TestRuntimeDigestsMatchEmbeddedFiles(t *testing.T) {
-	paths := map[string]string{"onnxruntime.dll": "neuraldata/onnxruntime.dll"}
+	paths := map[string]string{"onnxruntime.dll": "neuraldata/onnxruntime.dll.gz"}
 	for _, name := range []string{"vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll"} {
 		paths[name] = filepath.Join("neuraldata", "vcruntime", name)
 	}
@@ -22,6 +26,17 @@ func TestRuntimeDigestsMatchEmbeddedFiles(t *testing.T) {
 		data, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if strings.HasSuffix(path, ".gz") {
+			gz, err := gzip.NewReader(bytes.NewReader(data))
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, err = io.ReadAll(gz)
+			_ = gz.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
 		}
 		sum := sha256.Sum256(data)
 		if got := hex.EncodeToString(sum[:]); got != runtimeDigests[name] {

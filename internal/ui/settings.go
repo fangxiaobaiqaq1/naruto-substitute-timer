@@ -119,6 +119,7 @@ func (s *session) selectSideMode(mode string) error {
 	err := snapshot.Save()
 	s.syncSettingsSide()
 	s.refreshOverlay()
+	s.syncSubTimerOpponent()
 	return err
 }
 
@@ -201,6 +202,7 @@ func (s *session) buildSettings(tab int) {
 			s.settingsMini, s.settingsBoth = nil, nil
 			s.aiEnableChk, s.aiDeviceRadio, s.aiStatusLabel = nil, nil, nil
 			s.settingsReplayChk = nil
+			s.subSettingsChk = nil
 			s.textStatusLabel = nil
 			if s.intervalCancel != nil {
 				s.intervalCancel()
@@ -395,6 +397,18 @@ func (s *session) buildSettings(tab int) {
 		showSettingsError(s.setAIEnabled(on), w)
 	}
 
+	// ---- 独立副计时窗口（对面技能 / 秘卷 / 通灵） ----
+	s.mu.Lock()
+	subEnabled := s.cfg.UI.SubTimer.Enabled
+	s.mu.Unlock()
+	subEnableChk := widget.NewCheck("开启独立副计时窗口（一技能 / 二技能 / 秘卷 / 通灵）", nil)
+	subEnableChk.SetChecked(subEnabled)
+	s.subSettingsChk = subEnableChk
+	subEnableChk.OnChanged = func(on bool) {
+		showSettingsError(s.setSubTimerEnabled(on), w)
+	}
+	subConfigBtn := widget.NewButtonWithIcon("配置副计时快捷键、语音与冷却…", theme.SettingsIcon(), s.openSubTimerSettings)
+
 	calibrationEntry := widget.NewButtonWithIcon("区域校准（豆/头像）", theme.MediaPhotoIcon(), s.openCalibration)
 	diagnosticEntry := widget.NewButtonWithIcon("采集与延迟诊断 / 原帧录制", theme.MediaRecordIcon(), s.openDiagnostics)
 	replayChk := widget.NewCheck("开启即时回放（最近 3 分钟，1fps JPEG）", nil)
@@ -465,6 +479,10 @@ func (s *session) buildSettings(tab int) {
 			aiStatusLbl,
 			widget.NewButtonWithIcon("AI 模型独立更新 / 历史版本回滚", theme.DownloadIcon(), s.openAbout),
 			wrapped("模拟器较吃 CPU 时，推荐选择“GPU + CPU 混合”或“纯独显推理（DirectML）”，将 AI 豆数与头像模型放到独立显卡执行；模型支持免重启独立热更新与历史回滚，取消勾选即可随时切回纯代码 RGB 识别模式。"))),
+		sectionCard("独立副计时窗口（对面技能 / 秘卷 / 通灵）", container.NewVBox(
+			subEnableChk,
+			subConfigBtn,
+			wrapped("独立悬浮窗显示对面一技能、二技能（按内置游戏技能表自动查 CD）、秘卷（内置满级冷却表）与通灵（固定 15 秒）；支持自定义全局快捷键（模拟器前台有效）与 Windows 本地离线中文语音输入，不挤占主替身浮窗。"))),
 		sectionCard("我方所在边", container.NewVBox(sideSel, rememberChk,
 			wrapped("点选即生效。选的是我方，浮窗计时的是另一边；自动尚未认出时显示“待认边”。"),
 			preMatchSideCheck,
@@ -503,6 +521,7 @@ func (s *session) buildSettings(tab int) {
 		container.NewTabItemWithIcon("关于与更新", theme.InfoIcon(), s.aboutControls(w)),
 		// Appended last: openAbout and the tests address the first three by index.
 		container.NewTabItemWithIcon(performanceTabTitle, theme.ComputerIcon(), s.performanceControls(w)),
+		container.NewTabItemWithIcon("使用教程", theme.HelpIcon(), s.buildMainTutorialTab()),
 	)
 	s.settingsTabs = tabs
 	scanned := false
@@ -530,6 +549,7 @@ func (s *session) buildSettings(tab int) {
 func (s *session) syncSettingsControls() {
 	s.syncSettingsSide()
 	s.syncSettingsReplay()
+	s.syncSubTimerSettingsCheck()
 	s.mu.Lock()
 	mini, both := s.miniMode, s.cfg.UI.ShowBothSides
 	s.mu.Unlock()
@@ -582,6 +602,7 @@ func (s *session) applySettings(nameText, ninjaText, sideText string, remember, 
 	}
 	s.syncSettingsSide()
 	s.refreshOverlay()
+	s.syncSubTimerOpponent()
 	return err
 }
 

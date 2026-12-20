@@ -14,6 +14,7 @@ import com.narutotimer.capture.FrameLoop
 import com.narutotimer.capture.ProjectionCaptureService
 import com.narutotimer.capture.ScreenshotCapture
 import com.narutotimer.overlay.OverlayController
+import com.narutotimer.overlay.SubTimerOverlayController
 
 /**
  * Owns the explicit overlay lifecycle. Binding the accessibility service only
@@ -22,6 +23,7 @@ import com.narutotimer.overlay.OverlayController
 class TimerAccessibilityService : AccessibilityService() {
     private val main = Handler(Looper.getMainLooper())
     private var overlay: OverlayController? = null
+    private var subOverlay: SubTimerOverlayController? = null
     private var fallback: ScreenshotCapture? = null
     private var connected = false
 
@@ -49,6 +51,44 @@ class TimerAccessibilityService : AccessibilityService() {
         startOverlayOnMain()
     }
 
+    /** Start the separate companion skill-timer floating window (independent of main card). */
+    fun startSubTimerOverlay() = onMain { startSubTimerOverlayOnMain() }
+
+    /** Stop only the separate companion floating window. */
+    fun stopSubTimerOverlay() = onMain { stopSubTimerOverlayOnMain() }
+
+    val isSubTimerRunning: Boolean
+        get() = subOverlay?.isShowing == true
+
+    private fun startSubTimerOverlayOnMain() {
+        if (!connected || instance !== this) return
+        val app = application as? TimerApp ?: return
+        if (!app.isReady()) return
+        app.settings.subTimerEnabled = true
+        try {
+            val ctrl = subOverlay ?: SubTimerOverlayController(
+                service = this,
+                runtime = app.subTimerRuntime,
+                settings = app.settings,
+                onRequestClose = { stopSubTimerOverlay() },
+            ).also { subOverlay = it }
+            ctrl.setHiddenForEditor(calibrationEditors > 0)
+            if (!ctrl.isShowing) ctrl.show()
+        } catch (t: Throwable) {
+            Log.e(TAG, "sub-timer overlay start failed", t)
+            runCatching { subOverlay?.destroy() }
+            subOverlay = null
+        }
+    }
+
+    private fun stopSubTimerOverlayOnMain() {
+        val appSettings = (application as? TimerApp)?.settings
+        appSettings?.subTimerEnabled = false
+        runCatching { subOverlay?.destroy() }
+            .onFailure { Log.w(TAG, "sub-timer overlay teardown failed", it) }
+        subOverlay = null
+    }
+
     private fun startOverlayOnMain() {
         if (!connected || instance !== this) return
         val app = application as? TimerApp ?: return
@@ -65,6 +105,7 @@ class TimerAccessibilityService : AccessibilityService() {
             }
             FrameLoop.start(this)
             startScreenshotFallbackOnMain()
+            if (appSettings.subTimerEnabled) startSubTimerOverlayOnMain()
         } catch (t: Throwable) {
             Log.e(TAG, "overlay start failed", t)
             // Keep the persisted intent, but leave the actual lifecycle stopped.
@@ -100,6 +141,8 @@ class TimerAccessibilityService : AccessibilityService() {
         // that an overlay exists, and never let teardown escape as a service
         // fault.
         onMain {
+            runCatching { stopSubTimerOverlayOnMain() }
+                .onFailure { Log.w(TAG, "sub-timer teardown failed", it) }
             runCatching { stopOverlayOnMain() }
                 .onFailure { Log.w(TAG, "accessibility teardown failed", it) }
         }
@@ -152,6 +195,7 @@ class TimerAccessibilityService : AccessibilityService() {
         fun setCalibrationEditorShown(shown: Boolean) {
             calibrationEditors = (calibrationEditors + if (shown) 1 else -1).coerceAtLeast(0)
             instance?.overlay?.setHiddenForEditor(calibrationEditors > 0)
+            instance?.subOverlay?.setHiddenForEditor(calibrationEditors > 0)
         }
 
         fun isEnabled(context: Context): Boolean {

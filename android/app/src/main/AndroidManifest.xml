@@ -4,6 +4,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
@@ -48,6 +49,11 @@
             android:exported="false"
             android:screenOrientation="sensorLandscape"
             android:taskAffinity=""
+            android:theme="@style/Theme.NarutoTimer" />
+
+        <activity
+            android:name=".ui.SubTimerSettingsActivity"
+            android:exported="false"
             android:theme="@style/Theme.NarutoTimer" />
 
         <service

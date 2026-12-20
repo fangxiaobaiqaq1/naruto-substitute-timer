@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.narutotimer.subtimer.SubTimerRuntime
 import com.narutotimer.tracker.Session
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
@@ -26,6 +27,9 @@ class TimerApp : Application() {
         private set
     lateinit var session: Session
         private set
+
+    /** Lazily initialized shared companion timer + offline Zipformer voice coordinator. */
+    val subTimerRuntime: SubTimerRuntime by lazy { SubTimerRuntime(this, settings, session) }
 
     @Volatile var nativeStatus: NativeStatus = NativeStatus.LOADING
         private set
@@ -136,6 +140,16 @@ class TimerApp : Application() {
         for (dir in listOf("calibration", "updates")) {
             val n = runCatching { Housekeeping.deleteOlderThan(File(cacheDir, dir), STALE_CACHE_MS) }.getOrDefault(0)
             if (n > 0) Log.i(TAG, "deleted $n stale file(s) in cache/$dir")
+        }
+        // Also prune obsolete versioned voice-asr/<old-sha> directories left by previous APK upgrades.
+        runCatching {
+            val keepSha = com.narutotimer.subtimer.DataCacheManager.currentAsrSha(this)
+            val asrRoot = File(cacheDir, "voice-asr")
+            asrRoot.listFiles()?.forEach { child ->
+                if (child.isDirectory && child.name != keepSha) {
+                    child.deleteRecursively()
+                }
+            }
         }
     }
 

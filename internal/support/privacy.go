@@ -167,6 +167,13 @@ func replaceNames(s string, names map[string]string) string {
 func (r *redactor) value(v any, key string, local map[string]string) any {
 	switch t := v.(type) {
 	case string:
+		lowKey := strings.ToLower(key)
+		if lowKey == "voicecloudapikey" || lowKey == "apikey" || lowKey == "api_key" || lowKey == "authorization" {
+			if strings.TrimSpace(t) != "" {
+				return "[REDACTED]"
+			}
+			return ""
+		}
 		if !r.includeNames {
 			if kind, ok := accountKeys[key]; ok {
 				return r.pseudonym(t, kind)

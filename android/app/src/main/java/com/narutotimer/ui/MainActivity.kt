@@ -94,6 +94,8 @@ class MainActivity : Activity() {
     private lateinit var appOpsText: TextView
     private lateinit var restartOverlayBtn: Button
     private lateinit var positionBtn: Button
+    private lateinit var subTimerStatusText: TextView
+    private lateinit var subTimerToggleBtn: Button
 
     // 设置区。
     private lateinit var sideGroup: RadioGroup
@@ -240,7 +242,27 @@ class MainActivity : Activity() {
             if (TimerAccessibilityService.instance?.isOverlayRunning == true) toast("回到游戏后拖动计时卡片，点击卡片完成")
         }
         Ui.add(setup, Ui.row(this, restartOverlayBtn, positionBtn, Ui.button(this, "权限指引") { showPermissionGuide() }), 14f)
+        Ui.add(setup, Ui.button(this, "📖 主计时器使用教程（上手指引 / AI 识别 / 认边说明）", Ui.Kind.TONAL) { Tutorials.showMainTutorialDialog(this) }, 8f)
         Ui.add(content, setup, 16f)
+
+        // 独立副计时（对面一/二技能、满级秘卷、固定 15s 通灵、提前冷却、离线 Zipformer 语音）。
+        val subCard = Ui.card(this)
+        Ui.add(subCard, Ui.title(this, "副计时 · 对面技能独立窗"), 0f)
+        subTimerStatusText = Ui.note(this, "").also { Ui.add(subCard, it, 6f) }
+        subTimerToggleBtn = Ui.button(this, "开启独立副计时窗", Ui.Kind.PRIMARY) {
+            val svc = TimerAccessibilityService.instance
+            if (svc == null) {
+                toast("请先开启并连接无障碍服务")
+                return@button
+            }
+            if (svc.isSubTimerRunning) svc.stopSubTimerOverlay() else svc.startSubTimerOverlay()
+            main.postDelayed({ refreshStatus() }, 250)
+        }
+        val subSettingsBtn = Ui.button(this, "麦克风 / 语音 / 冷却表") {
+            startActivity(Intent(this, SubTimerSettingsActivity::class.java))
+        }
+        Ui.add(subCard, Ui.row(this, subTimerToggleBtn, subSettingsBtn), 10f)
+        Ui.add(content, subCard, 12f)
 
         // 实时状态。
         val status = Ui.card(this)
@@ -849,6 +871,20 @@ class MainActivity : Activity() {
         }
         restartOverlayBtn.isEnabled = connected
         positionBtn.isEnabled = overlayRunning
+
+        val subRunning = TimerAccessibilityService.instance?.isSubTimerRunning == true
+        subTimerToggleBtn.isEnabled = connected
+        subTimerToggleBtn.text = if (subRunning) "关闭副计时窗" else "开启副计时窗"
+        Ui.style(subTimerToggleBtn, if (subRunning) Ui.Kind.DANGER else Ui.Kind.PRIMARY)
+        val leadPart = if (settings.subTimerLeadEnabled && settings.subTimerLeadSeconds > 0) {
+            " · 提前-${String.format(Locale.US, "%.1f", settings.subTimerLeadSeconds)}s"
+        } else ""
+        val voicePart = if (settings.subTimerVoiceEnabled) " · 离线语音已开" else ""
+        subTimerStatusText.text = when {
+            !connected -> "等待无障碍服务 · 独立窗口显示对面一/二技能、满级秘卷、固定15s通灵，支持离线语音自定义词（如“曼波”）。"
+            subRunning -> "独立悬浮窗运行中$leadPart$voicePart · 秘卷：${settings.subTimerScroll}"
+            else -> "未开启$leadPart$voicePart · 秘卷：${settings.subTimerScroll} · 可随时修改全部忍者/秘卷冷却与语音简称"
+        }
 
         val projecting = ProjectionCaptureService.running
         setStep(

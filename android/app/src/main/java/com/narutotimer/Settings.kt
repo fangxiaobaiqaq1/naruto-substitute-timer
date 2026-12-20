@@ -243,6 +243,136 @@ class Settings(context: Context) {
         @Synchronized get() = prefs.getBoolean(KEY_DEBUG, false)
         set(value) = put(KEY_DEBUG) { putBoolean(KEY_DEBUG, value) }
 
+    // ---- 独立副计时（对面技能 / 满级秘卷 / 固定 15s 通灵 / 提前冷却 / 离线语音） ----
+    var subTimerEnabled: Boolean
+        @Synchronized get() = prefs.getBoolean(KEY_SUB_ENABLED, false)
+        set(value) = put(KEY_SUB_ENABLED) { putBoolean(KEY_SUB_ENABLED, value) }
+
+    var subTimerOpacity: Float
+        @Synchronized get() = prefs.getFloat(KEY_SUB_OPACITY, 0.94f).coerceIn(0.40f, 1.00f)
+        set(value) = put(KEY_SUB_OPACITY) { putFloat(KEY_SUB_OPACITY, value.coerceIn(0.40f, 1.00f)) }
+
+    var subTimerX: Int
+        @Synchronized get() = prefs.getInt(KEY_SUB_X, Int.MIN_VALUE)
+        set(value) = put(KEY_SUB_X) { putInt(KEY_SUB_X, value) }
+
+    var subTimerY: Int
+        @Synchronized get() = prefs.getInt(KEY_SUB_Y, Int.MIN_VALUE)
+        set(value) = put(KEY_SUB_Y) { putInt(KEY_SUB_Y, value) }
+
+    var subTimerAutoReset: Boolean
+        @Synchronized get() = prefs.getBoolean(KEY_SUB_AUTO_RESET, true)
+        set(value) = put(KEY_SUB_AUTO_RESET) { putBoolean(KEY_SUB_AUTO_RESET, value) }
+
+    var subTimerScroll: String
+        @Synchronized get() = prefs.getString(KEY_SUB_SCROLL, "霸体")!!.ifBlank { "霸体" }
+        set(value) = put(KEY_SUB_SCROLL) { putString(KEY_SUB_SCROLL, value.trim().ifEmpty { "霸体" }) }
+
+    var subTimerLeadEnabled: Boolean
+        @Synchronized get() = prefs.getBoolean(KEY_SUB_LEAD_ENABLED, false)
+        set(value) = put(KEY_SUB_LEAD_ENABLED) { putBoolean(KEY_SUB_LEAD_ENABLED, value) }
+
+    var subTimerLeadSeconds: Double
+        @Synchronized get() = clampLeadSeconds(prefs.getFloat(KEY_SUB_LEAD_SECONDS, 0.8f).toDouble())
+        set(value) = put(KEY_SUB_LEAD_SECONDS) { putFloat(KEY_SUB_LEAD_SECONDS, clampLeadSeconds(value).toFloat()) }
+
+    var subTimerSummonSec: Double
+        @Synchronized get() = clampSummonSeconds(prefs.getFloat(KEY_SUB_SUMMON_SEC, 15.0f).toDouble())
+        set(value) = put(KEY_SUB_SUMMON_SEC) { putFloat(KEY_SUB_SUMMON_SEC, clampSummonSeconds(value).toFloat()) }
+
+    var subTimerVoiceEnabled: Boolean
+        @Synchronized get() = prefs.getBoolean(KEY_SUB_VOICE_ENABLED, false)
+        set(value) = put(KEY_SUB_VOICE_ENABLED) { putBoolean(KEY_SUB_VOICE_ENABLED, value) }
+
+    /** -1 = 系统默认麦克风，否则为 AudioDeviceInfo.id。 */
+    var subTimerVoiceMicId: Int
+        @Synchronized get() = prefs.getInt(KEY_SUB_VOICE_MIC_ID, -1)
+        set(value) = put(KEY_SUB_VOICE_MIC_ID) { putInt(KEY_SUB_VOICE_MIC_ID, value) }
+
+    var subTimerVoiceThreshold: Float
+        @Synchronized get() = prefs.getFloat(KEY_SUB_VOICE_THRESHOLD, 0.25f).coerceIn(0.10f, 0.65f)
+        set(value) = put(KEY_SUB_VOICE_THRESHOLD) { putFloat(KEY_SUB_VOICE_THRESHOLD, value.coerceIn(0.10f, 0.65f)) }
+
+    var subTimerVoiceDebounceMs: Int
+        @Synchronized get() = prefs.getInt(KEY_SUB_VOICE_DEBOUNCE_MS, 1200).coerceIn(400, 3000)
+        set(value) = put(KEY_SUB_VOICE_DEBOUNCE_MS) { putInt(KEY_SUB_VOICE_DEBOUNCE_MS, value.coerceIn(400, 3000)) }
+
+    /** "auto" (本地免费默认：已装 SenseVoice 时优先) / "sensevoice" / "sherpa" / "cloud" (可选云端 BYOK) */
+    var subTimerVoiceEngine: String
+        @Synchronized get() = prefs.getString(KEY_SUB_VOICE_ENGINE, "auto")!!
+        set(value) = put(KEY_SUB_VOICE_ENGINE) { putString(KEY_SUB_VOICE_ENGINE, value) }
+
+    /** 0.5f..6.0f 麦克风音量增益（加大声音，1.0f 为原声）。 */
+    var subTimerVoiceMicGain: Float
+        @Synchronized get() = prefs.getFloat(KEY_SUB_VOICE_MIC_GAIN, 1.0f).coerceIn(0.5f, 6.0f)
+        set(value) = put(KEY_SUB_VOICE_MIC_GAIN) { putFloat(KEY_SUB_VOICE_MIC_GAIN, value.coerceIn(0.5f, 6.0f)) }
+
+    var subTimerVoiceCloudProvider: String
+        @Synchronized get() = prefs.getString(KEY_SUB_VOICE_CLOUD_PROVIDER, "siliconflow")!!.ifBlank { "siliconflow" }
+        set(value) = put(KEY_SUB_VOICE_CLOUD_PROVIDER) { putString(KEY_SUB_VOICE_CLOUD_PROVIDER, value.trim().ifEmpty { "siliconflow" }) }
+
+    var subTimerVoiceCloudUrl: String
+        @Synchronized get() = prefs.getString(KEY_SUB_VOICE_CLOUD_URL, "https://api.siliconflow.cn/v1/audio/transcriptions")!!
+        set(value) = put(KEY_SUB_VOICE_CLOUD_URL) { putString(KEY_SUB_VOICE_CLOUD_URL, value.trim()) }
+
+    var subTimerVoiceCloudApiKey: String
+        @Synchronized get() = prefs.getString(KEY_SUB_VOICE_CLOUD_API_KEY, "")!!
+        set(value) = put(KEY_SUB_VOICE_CLOUD_API_KEY) { putString(KEY_SUB_VOICE_CLOUD_API_KEY, value.trim()) }
+
+    var subTimerVoiceCloudModel: String
+        @Synchronized get() = prefs.getString(KEY_SUB_VOICE_CLOUD_MODEL, "FunAudioLLM/SenseVoiceSmall")!!
+        set(value) = put(KEY_SUB_VOICE_CLOUD_MODEL) { putString(KEY_SUB_VOICE_CLOUD_MODEL, value.trim()) }
+
+    /** "zh" (普通话与各省口音) / "yue" (粤语) / "multi" (中粤英自动) */
+    var subTimerVoiceLanguage: String
+        @Synchronized get() = prefs.getString(KEY_SUB_VOICE_LANGUAGE, "zh")!!
+        set(value) = put(KEY_SUB_VOICE_LANGUAGE) { putString(KEY_SUB_VOICE_LANGUAGE, value) }
+
+    /** JSON: {"skill1":[...],"skill2":[...],"scroll":[...],"summon":[...],"reset":[...]} */
+    var subTimerCustomKeywordsJson: String
+        @Synchronized get() = prefs.getString(KEY_SUB_CUSTOM_KEYWORDS, "")!!
+        set(value) = put(KEY_SUB_CUSTOM_KEYWORDS) { putString(KEY_SUB_CUSTOM_KEYWORDS, value) }
+
+    /** JSON: {"忍者名":{"skill1Sec":0,"skill2Sec":0,"skill1Aliases":[],"skill2Aliases":[]}} */
+    var subTimerNinjaOverridesJson: String
+        @Synchronized get() = prefs.getString(KEY_SUB_NINJA_OVERRIDES, "")!!
+        set(value) = put(KEY_SUB_NINJA_OVERRIDES) { putString(KEY_SUB_NINJA_OVERRIDES, value) }
+
+    /** JSON: {"霸体":{"seconds":0,"aliases":[]}} */
+    var subTimerScrollOverridesJson: String
+        @Synchronized get() = prefs.getString(KEY_SUB_SCROLL_OVERRIDES, "")!!
+        set(value) = put(KEY_SUB_SCROLL_OVERRIDES) { putString(KEY_SUB_SCROLL_OVERRIDES, value) }
+
+    /** JSON: {"螃蟹":{"aliases":["旁蟹"]}} */
+    var subTimerSummonOverridesJson: String
+        @Synchronized get() = prefs.getString(KEY_SUB_SUMMON_OVERRIDES, "")!!
+        set(value) = put(KEY_SUB_SUMMON_OVERRIDES) { putString(KEY_SUB_SUMMON_OVERRIDES, value) }
+
+    /** JSON string array of user-added custom summon names (all trigger fixed summon CD). */
+    var subTimerCustomSummonsJson: String
+        @Synchronized get() = prefs.getString(KEY_SUB_CUSTOM_SUMMONS, "")!!
+        set(value) = put(KEY_SUB_CUSTOM_SUMMONS) { putString(KEY_SUB_CUSTOM_SUMMONS, value) }
+
+    var subTimerStarredScrollsJson: String
+        @Synchronized get() = prefs.getString(KEY_SUB_STARRED_SCROLLS, "")!!
+        set(value) = put(KEY_SUB_STARRED_SCROLLS) { putString(KEY_SUB_STARRED_SCROLLS, value) }
+
+    var subTimerStarredScrollsInit: Boolean
+        @Synchronized get() = prefs.getBoolean(KEY_SUB_STARRED_SCROLLS_INIT, false)
+        set(value) = put(KEY_SUB_STARRED_SCROLLS_INIT) { putBoolean(KEY_SUB_STARRED_SCROLLS_INIT, value) }
+
+    var subTimerStarredSummonsJson: String
+        @Synchronized get() = prefs.getString(KEY_SUB_STARRED_SUMMONS, "")!!
+        set(value) = put(KEY_SUB_STARRED_SUMMONS) { putString(KEY_SUB_STARRED_SUMMONS, value) }
+
+    var subTimerStarredSummonsInit: Boolean
+        @Synchronized get() = prefs.getBoolean(KEY_SUB_STARRED_SUMMONS_INIT, false)
+        set(value) = put(KEY_SUB_STARRED_SUMMONS_INIT) { putBoolean(KEY_SUB_STARRED_SUMMONS_INIT, value) }
+
+    var subTimerStarredNinjasJson: String
+        @Synchronized get() = prefs.getString(KEY_SUB_STARRED_NINJAS, "")!!
+        set(value) = put(KEY_SUB_STARRED_NINJAS) { putString(KEY_SUB_STARRED_NINJAS, value) }
+
     fun addListener(l: (String) -> Unit) { listeners += l }
     fun removeListener(l: (String) -> Unit) { listeners -= l }
 
@@ -284,6 +414,36 @@ class Settings(context: Context) {
         const val KEY_CALIB_RIGHT_BEADS = "calibRightBeads"
         const val KEY_CALIB_LEFT_AVATAR = "calibLeftAvatar"
         const val KEY_CALIB_RIGHT_AVATAR = "calibRightAvatar"
+        const val KEY_SUB_ENABLED = "subTimerEnabled"
+        const val KEY_SUB_OPACITY = "subTimerOpacity"
+        const val KEY_SUB_X = "subTimerX"
+        const val KEY_SUB_Y = "subTimerY"
+        const val KEY_SUB_AUTO_RESET = "subTimerAutoReset"
+        const val KEY_SUB_SCROLL = "subTimerScroll"
+        const val KEY_SUB_LEAD_ENABLED = "subTimerLeadEnabled"
+        const val KEY_SUB_LEAD_SECONDS = "subTimerLeadSeconds"
+        const val KEY_SUB_SUMMON_SEC = "subTimerSummonSec"
+        const val KEY_SUB_VOICE_ENABLED = "subTimerVoiceEnabled"
+        const val KEY_SUB_VOICE_MIC_ID = "subTimerVoiceMicId"
+        const val KEY_SUB_VOICE_THRESHOLD = "subTimerVoiceThreshold"
+        const val KEY_SUB_VOICE_DEBOUNCE_MS = "subTimerVoiceDebounceMs"
+        const val KEY_SUB_VOICE_ENGINE = "subTimerVoiceEngine"
+        const val KEY_SUB_VOICE_MIC_GAIN = "subTimerVoiceMicGain"
+        const val KEY_SUB_VOICE_CLOUD_PROVIDER = "subTimerVoiceCloudProvider"
+        const val KEY_SUB_VOICE_CLOUD_URL = "subTimerVoiceCloudUrl"
+        const val KEY_SUB_VOICE_CLOUD_API_KEY = "subTimerVoiceCloudApiKey"
+        const val KEY_SUB_VOICE_CLOUD_MODEL = "subTimerVoiceCloudModel"
+        const val KEY_SUB_VOICE_LANGUAGE = "subTimerVoiceLanguage"
+        const val KEY_SUB_CUSTOM_KEYWORDS = "subTimerCustomKeywordsJson"
+        const val KEY_SUB_NINJA_OVERRIDES = "subTimerNinjaOverridesJson"
+        const val KEY_SUB_SCROLL_OVERRIDES = "subTimerScrollOverridesJson"
+        const val KEY_SUB_SUMMON_OVERRIDES = "subTimerSummonOverridesJson"
+        const val KEY_SUB_CUSTOM_SUMMONS = "subTimerCustomSummonsJson"
+        const val KEY_SUB_STARRED_SCROLLS = "subTimerStarredScrollsJson"
+        const val KEY_SUB_STARRED_SCROLLS_INIT = "subTimerStarredScrollsInit"
+        const val KEY_SUB_STARRED_SUMMONS = "subTimerStarredSummonsJson"
+        const val KEY_SUB_STARRED_SUMMONS_INIT = "subTimerStarredSummonsInit"
+        const val KEY_SUB_STARRED_NINJAS = "subTimerStarredNinjasJson"
         /** Native order: left beads, right beads, left avatar, right avatar. */
         val KEY_CALIB_RECTS = listOf(KEY_CALIB_LEFT_BEADS, KEY_CALIB_RIGHT_BEADS, KEY_CALIB_LEFT_AVATAR, KEY_CALIB_RIGHT_AVATAR)
         /** The overlay card is designed at 100 %; the old one-line pill used 75 %. */
@@ -303,5 +463,9 @@ class Settings(context: Context) {
         const val WARN_SECONDS_MAX = 15.0
         fun clampWarnSeconds(v: Double): Double =
             if (v.isNaN()) 3.0 else (Math.round(v * 10) / 10.0).coerceIn(WARN_SECONDS_MIN, WARN_SECONDS_MAX)
+        fun clampLeadSeconds(v: Double): Double =
+            if (v.isNaN() || v.isInfinite()) 0.8 else (Math.round(v * 10) / 10.0).coerceIn(0.0, 10.0)
+        fun clampSummonSeconds(v: Double): Double =
+            if (v.isNaN() || v.isInfinite()) 15.0 else (Math.round(v * 10) / 10.0).coerceIn(1.0, 120.0)
     }
 }

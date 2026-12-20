@@ -120,6 +120,10 @@ class Session(
      * it must only schedule work (OverlayController posts a refresh while it is not polling).
      */
     @Volatile var revisionListener: (() -> Unit)? = null
+    /** Companion timer listener (independent of main overlay). Schedule-only; called under lock. */
+    @Volatile var subTimerListener: (() -> Unit)? = null
+    /** Invoked when a match transitions from fighting to ended. Schedule-only; called under lock. */
+    @Volatile var matchEndListener: (() -> Unit)? = null
 
     init {
         // Clear at the settings change, even without another capture. The source
@@ -138,6 +142,21 @@ class Session(
 
     val fighting: Boolean get() = synchronized(lock) { isFighting }
     val side: String get() = synchronized(lock) { effectiveSideLocked() }
+
+    /** Best known opponent ninja name for the companion skill timer. */
+    fun currentOpponentNinja(): String = synchronized(lock) {
+        val override = GoText.trimSpace(settings.ninjaQuery)
+        if (override.isNotEmpty()) return@synchronized override
+        val confirmed = if (fHoldLocked() || !isFighting) "" else opponentNinjaLocked()
+        if (confirmed.isNotEmpty()) return@synchronized confirmed
+        val recent = recentOpponentDisplayLocked()
+        if (recent.isNotEmpty()) return@synchronized recent
+        when (effectiveSideLocked()) {
+            "left" -> rightNinjaCandidate
+            "right" -> leftNinjaCandidate
+            else -> ""
+        }
+    }
 
     /**
      * Whether the native account-text reader (nt/hudtext.h) should run: only with 自动认边 on, no
@@ -210,6 +229,7 @@ class Session(
             if (f.fighting && f.layoutProfile.isNotEmpty()) {
                 if (layoutProfile.isNotEmpty() && layoutProfile != f.layoutProfile) {
                     // A different HUD belongs to a different match, never a bead drop.
+                    val wasFighting = isFighting
                     leftClock.reset()
                     rightClock.reset()
                     isFighting = false
@@ -221,6 +241,7 @@ class Session(
                     syncLeft = false
                     syncRight = false
                     clearAutoSideLocked()
+                    if (wasFighting) matchEndListener?.invoke()
                 }
                 layoutProfile = f.layoutProfile
             }
@@ -546,6 +567,7 @@ class Session(
         syncRight = false
         autoScene = f.scene
         clearAutoSideLocked()
+        matchEndListener?.invoke()
         return true
     }
 
@@ -696,6 +718,7 @@ class Session(
                     syncLeft = false
                     syncRight = false
                     clearAutoSideLocked()
+                    matchEndListener?.invoke()
                 }
             }
         }
@@ -860,6 +883,7 @@ class Session(
         revisionState++
         revision = revisionState
         revisionListener?.invoke()
+        subTimerListener?.invoke()
     }
 
     companion object {

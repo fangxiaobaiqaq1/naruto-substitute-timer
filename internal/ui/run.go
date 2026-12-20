@@ -61,6 +61,7 @@ type session struct {
 	updateNotice         string
 	diagnosticsState
 	performanceState
+	subTimerState
 	aiSetEnabled          func(bool)
 	aiSetDevice           func(string)
 	aiStatus              func() neural.EngineStatus
@@ -284,6 +285,7 @@ func Run(cfg config.Config, provider frame.Provider, options ...Option) error {
 	// Record the position while the HWND still exists; OnClosed is too late.
 	w.SetCloseIntercept(func() {
 		s.rememberWindowPosition()
+		s.rememberSubTimerPosition()
 		w.Close()
 	})
 	defer func() {
@@ -352,6 +354,9 @@ func Run(cfg config.Config, provider frame.Provider, options ...Option) error {
 		w.Show()
 		s.openAbout()
 	}
+	if cfg.UI.SubTimer.Enabled {
+		s.openSubTimerWindow()
+	}
 	// ShowAndRun always shows its receiver. A saved mini-mode session must
 	// keep the full overlay hidden while the detached window owns the UI loop.
 	if s.miniMode && !s.initialAbout {
@@ -363,7 +368,7 @@ func Run(cfg config.Config, provider frame.Provider, options ...Option) error {
 }
 
 func newSession(cfg config.Config, provider frame.Provider, w fyne.Window) *session {
-	return &session{
+	s := &session{
 		done:        make(chan struct{}),
 		cfg:         cfg,
 		cfgPath:     config.DefaultPath,
@@ -375,6 +380,8 @@ func newSession(cfg config.Config, provider frame.Provider, w fyne.Window) *sess
 		topmost:     cfg.UI.AlwaysOnTop,
 		miniMode:    cfg.UI.OverlayMode == "mini",
 	}
+	s.initSubTimer()
+	return s
 }
 
 func (s *session) overlayContent() fyne.CanvasObject {
@@ -441,6 +448,8 @@ func (s *session) overlayContent() fyne.CanvasObject {
 	set.Text = performanceButtonText(s.performanceUpdateLocked(false))
 	s.performanceMu.Unlock()
 	swap := widget.NewButton("换边", s.swapSide)
+	subBtn := widget.NewButton("副计时（独立窗口）", s.toggleSubTimerWindow)
+	subBtn.Importance = widget.LowImportance
 	diag := widget.NewButton("诊断", s.openDiagnostics)
 	about := widget.NewButton("关于", s.openAbout)
 	s.updateButton = widget.NewButtonWithIcon("发现新版本", theme.DownloadIcon(), s.openAbout)
@@ -451,7 +460,7 @@ func (s *session) overlayContent() fyne.CanvasObject {
 	// the last three seconds, neutral otherwise (same as the Android card).
 	s.accent = canvas.NewRectangle(panelBorder)
 	s.accent.SetMinSize(fyne.NewSize(3, 0))
-	s.footer = container.NewVBox(s.updateButton, container.NewGridWithColumns(4, swap, set, diag, about))
+	s.footer = container.NewVBox(s.updateButton, container.NewGridWithColumns(4, swap, set, diag, about), subBtn)
 	s.singleClockRow = container.NewHBox(primaryBox, s.alternateBox, container.NewCenter(eventChip))
 	body := container.NewBorder(nil, container.NewPadded(s.footer), s.accent, nil,
 		container.NewVBox(
@@ -656,6 +665,7 @@ func (c *latestCoalescer[T]) Take() *T {
 func (s *session) stop() {
 	s.stopOnce.Do(func() {
 		close(s.done)
+		s.shutdownSubTimer()
 		s.shutdownPerformance()
 		s.stopDiagnostics()
 		s.mu.Lock()
@@ -715,7 +725,9 @@ func (s *session) clockLoop() {
 			return
 		default:
 		}
-		s.refreshClock()
+		now := time.Now()
+		s.refreshClockAt(now)
+		s.refreshSubTimerClock(now)
 		if !s.wait(s.nextTenthWait()) {
 			return
 		}
@@ -731,6 +743,9 @@ func (s *session) nextTenthWait() time.Duration {
 		secs = append(secs, s.right.LatestRemaining(now)...)
 	}
 	s.mu.Unlock()
+	if rem, ok := s.subTimerMinRemaining(now); ok {
+		secs = append(secs, rem)
+	}
 	if len(secs) == 0 {
 		return 200 * time.Millisecond
 	}
@@ -1154,6 +1169,7 @@ func (s *session) applyFight(raw bool) {
 			s.right.Reset()
 			s.syncLeft, s.syncRight = false, false
 			s.clearAutoIdentity()
+			s.resetSubTimerOnMatchEndLocked()
 		}
 	}
 }
@@ -1253,6 +1269,7 @@ func (s *session) expireNoFightHold(f frame.Frame) bool {
 	s.syncLeft, s.syncRight = false, false
 	s.autoScene = f.Scene
 	s.clearAutoIdentity()
+	s.resetSubTimerOnMatchEndLocked()
 	return true
 }
 
@@ -1643,6 +1660,7 @@ func (s *session) refreshOverlay() {
 		s.refreshDiagnosticLabel()
 	})
 	s.refreshClock()
+	s.syncSubTimerOpponent()
 }
 
 func (s *session) statusLine() string {
