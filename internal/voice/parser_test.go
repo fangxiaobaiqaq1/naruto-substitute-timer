@@ -312,7 +312,7 @@ func TestAcousticTemplateStoreDTWAndPersistence(t *testing.T) {
 	}
 
 	path := filepath.Join(t.TempDir(), "voice_templates.json")
-	store := NewTemplateStore(path)
+	store := NewTemplateStoreWithMirror(path, "")
 
 	bati := synthTone(280, 920, 0.45)
 	san := synthTone(1800, 520, 0.32)
@@ -326,7 +326,7 @@ func TestAcousticTemplateStoreDTWAndPersistence(t *testing.T) {
 	}
 
 	// Reload from disk and verify persistence
-	reloaded := NewTemplateStore(path)
+	reloaded := NewTemplateStoreWithMirror(path, "")
 	if reloaded.Count() != 2 {
 		t.Fatalf("reloaded count = %d, want 2", reloaded.Count())
 	}

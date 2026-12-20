@@ -43,7 +43,7 @@ func TestPruneStaleHashDirsPreservesActiveAndNewest(t *testing.T) {
 
 func TestCrossPlatformBackupRoundTripAndMerge(t *testing.T) {
 	dir := t.TempDir()
-	tplStore := voice.NewTemplateStore(filepath.Join(dir, "voice_templates.json"))
+	tplStore := voice.NewTemplateStoreWithMirror(filepath.Join(dir, "voice_templates.json"), "")
 	// Minimal valid synthetic samples
 	samples := make([]float32, 12000)
 	for i := range samples {
