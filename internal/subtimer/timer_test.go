@@ -29,8 +29,8 @@ func TestEngineAutoNinjaScrollAndFixedSummon(t *testing.T) {
 		t.Fatalf("scroll (霸体) duration = %v, want 35", r3.DurationSec)
 	}
 	r4 := eng.Trigger(SlotSummon, t0, "快捷键 F4")
-	if r4.DurationSec != 15 {
-		t.Fatalf("summon duration = %v, want fixed 15", r4.DurationSec)
+	if r4.DurationSec != 20 {
+		t.Fatalf("summon duration = %v, want fixed 20", r4.DurationSec)
 	}
 
 	snap := eng.Snapshot(t0.Add(5 * time.Second))
@@ -46,8 +46,8 @@ func TestEngineAutoNinjaScrollAndFixedSummon(t *testing.T) {
 	if snap.Slots[SlotScroll].DisplayText != "30.0" {
 		t.Errorf("scroll remaining = %q, want 30.0", snap.Slots[SlotScroll].DisplayText)
 	}
-	if snap.Slots[SlotSummon].DisplayText != "10.0" {
-		t.Errorf("summon remaining = %q, want 10.0", snap.Slots[SlotSummon].DisplayText)
+	if snap.Slots[SlotSummon].DisplayText != "15.0" {
+		t.Errorf("summon remaining = %q, want 15.0", snap.Slots[SlotSummon].DisplayText)
 	}
 
 	// Voice naming a specific scroll switches scroll & starts its exact max-level CD
@@ -77,7 +77,7 @@ func TestEngineLeadTimeAndPerItemOverrides(t *testing.T) {
 		SelectedScroll:  "霸体",
 		LeadTimeEnabled: true,
 		LeadTimeSeconds: 0.8,
-		SummonSec:       15,
+		SummonSec:       20,
 		NinjaOverrides: map[string]config.NinjaCooldownOverride{
 			"波风水门[百战]": {Skill1Sec: 9.0, Skill2Sec: 11.5},
 		},

@@ -245,7 +245,7 @@ class MainActivity : Activity() {
         Ui.add(setup, Ui.button(this, "📖 主计时器使用教程（上手指引 / AI 识别 / 认边说明）", Ui.Kind.TONAL) { Tutorials.showMainTutorialDialog(this) }, 8f)
         Ui.add(content, setup, 16f)
 
-        // 独立副计时（对面一/二技能、满级秘卷、固定 15s 通灵、提前冷却、离线 Zipformer 语音）。
+        // 独立副计时（对面一/二技能、满级秘卷、固定 20s 通灵、提前冷却、离线 Zipformer 语音）。
         val subCard = Ui.card(this)
         Ui.add(subCard, Ui.title(this, "副计时 · 对面技能独立窗"), 0f)
         subTimerStatusText = Ui.note(this, "").also { Ui.add(subCard, it, 6f) }
@@ -881,7 +881,7 @@ class MainActivity : Activity() {
         } else ""
         val voicePart = if (settings.subTimerVoiceEnabled) " · 离线语音已开" else ""
         subTimerStatusText.text = when {
-            !connected -> "等待无障碍服务 · 独立窗口显示对面一/二技能、满级秘卷、固定15s通灵，支持离线语音自定义词（如“曼波”）。"
+            !connected -> "等待无障碍服务 · 独立窗口显示对面一/二技能、满级秘卷、固定20s通灵，支持离线语音自定义词（如“曼波”）。"
             subRunning -> "独立悬浮窗运行中$leadPart$voicePart · 秘卷：${settings.subTimerScroll}"
             else -> "未开启$leadPart$voicePart · 秘卷：${settings.subTimerScroll} · 可随时修改全部忍者/秘卷冷却与语音简称"
         }

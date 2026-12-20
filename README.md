@@ -8,7 +8,7 @@
 
 An open-source substitution cooldown timer for **Tencent Naruto Mobile**, powered by **open-source on-device HUD AI models** (`M0` scene/modal gate, `M1` 192×64 bead & special-energy-bar detector, `M3` 242-ninja 128-D avatar embedding) plus local OCR on Windows (MuMu / LDPlayer with DirectML Hybrid / GPU / CPU inference) and Android 12+ (zero-dependency native C++17 ARM64 NEON / x86_64 AVX engine). Ships ready-to-run EXE/APK binaries, full Go/Fyne + Kotlin/C++ source code, and source-available ONNX / NTM1 model weights under **MITNC-1.0 (`LicenseRef-MITNC-1.0`, MIT + NO CLAUDE — excluding Anthropic / Claude)**; third-party assets retain their own notices.
 
-[下载最新版 (`v0.4.1`)](https://github.com/fangxiaobaiqaq1/naruto-substitute-timer/releases/latest) · [官网与教程](https://hy.312166.xyz) · [Gitee 国内镜像](https://gitee.com/xiaobaiqaq/naruto-substitute-timer/releases) · **[开源 AI 模型 (`models/`)](models/README.md)** · [使用说明](docs/使用说明.md) · **[详细项目索引](docs/INDEX.md)** · [复用与二次开发](#复用与二次开发)
+[下载最新版 (`v0.4.2`)](https://github.com/fangxiaobaiqaq1/naruto-substitute-timer/releases/latest) · [官网与教程](https://hy.312166.xyz) · [Gitee 国内镜像](https://gitee.com/xiaobaiqaq/naruto-substitute-timer/releases) · **[开源 AI 模型 (`models/`)](models/README.md)** · [使用说明](docs/使用说明.md) · **[详细项目索引](docs/INDEX.md)** · [复用与二次开发](#复用与二次开发)
 
 **索引直达：** [搜索词与功能](docs/INDEX.md#按搜索词找功能) · [开源 AI 模型规范](models/README.md) · [Windows 源码](docs/INDEX.md#windows-源码索引) · [Android 源码](docs/INDEX.md#android-源码索引) · [开发测试与发布](docs/INDEX.md#开发测试与发布) · [平台与复用边界](docs/INDEX.md#平台支持与复用边界)
 
@@ -17,9 +17,9 @@ An open-source substitution cooldown timer for **Tencent Naruto Mobile**, powere
 
 ---
 
-## v0.4.1 重大更新亮点
+## v0.4.2 / v0.4.1 重大更新亮点
 
-- **独立副计时窗口（Windows & Android 双端同步）**：单独悬浮显示对面 **一技能 / 二技能 / 54 种满级秘卷 / 固定 15s 通灵** 倒计时，自动联动主引擎识别到的对面忍者切换默认冷却，支持自定义任意冷却/技能简称、提前冷却 X 秒补偿与 Windows 全局热键（`F1–F6`）。
+- **独立副计时窗口（Windows & Android 双端同步）**：单独悬浮显示对面 **一技能 / 二技能 / 54 种满级秘卷 / 固定 20s 通灵** 倒计时（`v0.4.2` 热修已将通灵默认冷却修正为官方固定 20 秒并自动迁移旧配置），自动联动主引擎识别到的对面忍者切换默认冷却，支持自定义任意冷却/技能简称、提前冷却 X 秒补偿与 Windows 全局热键（`F1–F6`）。
 - **多层离线语音识别 + GTCRN 神经降噪 + 个人词声纹**：内置 **Zipformer 流式中文 ASR + Silero VAD + 0.51 MB GTCRN 神经降噪**，支持一键下载 **SenseVoiceSmall INT8** 方言高精度包，以及分组式个人词声纹校准（基础槽位 / 秘卷组 / 通灵组 + 自定义通灵 + `★` 星标置顶 + 原始音频母带免重录迁移）。
 - **可选国内大厂云端语音扩展（BYOK）与麦克风试听增益**：本地离线仍为默认，支持自填 URL & API Key 接入硅基流动 / 阿里云百炼 / 智谱 / 阶跃 / Groq 等同传语音接口（本地声纹 `< 5 ms` 优先触发、异常自动回落离线）；新增 **0.5×–6.0× 软限幅麦增益** 与 **3 秒录音试听/重放诊断**。
 - **声纹灾备、跨端备份、自动清缓存与内置教程**：原子保存 + `.bak` 滚动恢复 + Windows 便携版 `%APPDATA%` 镜像备份 + Windows ↔ Android `.ntbackup.json` 一键导入导出 + 启动自动清理旧版哈希运行库缓存；主设置与副计时设置均新增 **使用教程** 专区。
@@ -72,7 +72,7 @@ An open-source substitution cooldown timer for **Tencent Naruto Mobile**, powere
 
 - **`timer-app.exe`**：Windows 10/11 x64 单文件便携版，**已内置全部 HUD AI 模型、OCR、DirectML 运行库与离线语音引擎**，放在可写目录双击即用。
 - **`naruto-timer-universal.apk`**：Android 12+ 通用正式签名版（`arm64-v8a` / `x86_64`，含 7 MB 原生 NEON HUD AI 模型与内置离线语音引擎）。
-- **`naruto-timer-v0.4.1-windows-x64.zip`**（GitHub）：附带 `timer-lab.exe` 等诊断 CLI、外部 `models/` 目录与第三方许可文件。
+- **`naruto-timer-v0.4.2-windows-x64.zip`**（GitHub）：附带 `timer-lab.exe` 等诊断 CLI、外部 `models/` 目录与第三方许可文件。
 
 **Android：** 安装 APK 后，按 App 指引开启无障碍服务 → 启动悬浮计时 → 授权录屏识别（推荐）；默认双边计时且已启用原生 NEON AI 引擎，详见 [手机版使用说明](docs/使用说明.md#手机版android)。
 

@@ -12,7 +12,7 @@ val releaseVersionName = providers.environmentVariable("TIMER_VERSION").orNull
     ?.trim()
     ?.removePrefix("v")
     ?.takeIf { it.matches(Regex("\\d+\\.\\d+\\.\\d+")) }
-    ?: "0.4.1"
+    ?: "0.4.2"
 // Android (and the in-app updater) only install a higher versionCode, so it follows the tag:
 // vX.Y.Z -> X*10000 + Y*100 + Z (v0.3.9 -> 309; v0.2.9 shipped as 29). No manual bump.
 val releaseVersionCode = releaseVersionName.split('.').map(String::toInt).let { (x, y, z) -> x * 10000 + y * 100 + z }

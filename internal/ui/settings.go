@@ -482,7 +482,7 @@ func (s *session) buildSettings(tab int) {
 		sectionCard("独立副计时窗口（对面技能 / 秘卷 / 通灵）", container.NewVBox(
 			subEnableChk,
 			subConfigBtn,
-			wrapped("独立悬浮窗显示对面一技能、二技能（按内置游戏技能表自动查 CD）、秘卷（内置满级冷却表）与通灵（固定 15 秒）；支持自定义全局快捷键（模拟器前台有效）与 Windows 本地离线中文语音输入，不挤占主替身浮窗。"))),
+			wrapped("独立悬浮窗显示对面一技能、二技能（按内置游戏技能表自动查 CD）、秘卷（内置满级冷却表）与通灵（固定 20 秒）；支持自定义全局快捷键（模拟器前台有效）与 Windows 本地离线中文语音输入，不挤占主替身浮窗。"))),
 		sectionCard("我方所在边", container.NewVBox(sideSel, rememberChk,
 			wrapped("点选即生效。选的是我方，浮窗计时的是另一边；自动尚未认出时显示“待认边”。"),
 			preMatchSideCheck,

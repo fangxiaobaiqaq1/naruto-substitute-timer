@@ -852,7 +852,7 @@ class SubTimerSettingsActivity : Activity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18f), dp(12f), dp(18f), dp(4f))
-            addView(Ui.note(this@SubTimerSettingsActivity, "任意通灵名称喊出都统一触发固定通灵冷却（默认 15s），添加后自动 ★ 标星置顶。"))
+            addView(Ui.note(this@SubTimerSettingsActivity, "任意通灵名称喊出都统一触发固定通灵冷却（默认 20s），添加后自动 ★ 标星置顶。"))
             addView(edit, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8f) })
         }
         AlertDialog.Builder(this)
@@ -1508,7 +1508,7 @@ class SubTimerSettingsActivity : Activity() {
         }
         summonEdit = darkEdit(
             text = formatDecimal(settings.subTimerSummonSec),
-            hint = "固定15s",
+            hint = "固定20s",
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL,
         )
         val saveSumBtn = Ui.button(this, "改CD", Ui.Kind.PRIMARY) {

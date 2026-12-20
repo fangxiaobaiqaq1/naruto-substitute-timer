@@ -47,8 +47,8 @@ func TestDefaultSkillBookNinjaAndSkinLookup(t *testing.T) {
 func TestDefaultSkillBookSecretScrollsAndSummon(t *testing.T) {
 	sb := DefaultSkillBook()
 
-	if sb.SummonCooldownSeconds() != 15 {
-		t.Fatalf("summon cooldown = %v, want fixed 15s", sb.SummonCooldownSeconds())
+	if sb.SummonCooldownSeconds() != 20 {
+		t.Fatalf("summon cooldown = %v, want fixed 20s", sb.SummonCooldownSeconds())
 	}
 	if len(sb.Scrolls()) < 45 {
 		t.Fatalf("expected >=45 official scrolls, got %d", len(sb.Scrolls()))

@@ -49,11 +49,11 @@ func TestSubTimerSeparateWindowAndVoiceHotkeySync(t *testing.T) {
 		t.Fatalf("expected 波风水门[百战] exact skill CDs, got %+v", snap)
 	}
 
-	// Global hotkey handler triggers fixed 15s summon countdown.
+	// Global hotkey handler triggers fixed 20s summon countdown.
 	s.handleSubTimerHotkey(subHotkeySummon)
 	snap = s.subEngine.Snapshot(time.Now())
-	if !snap.Slots[subtimer.SlotSummon].Running || snap.Slots[subtimer.SlotSummon].DurationSec != 15 {
-		t.Fatalf("expected fixed 15s summon countdown, got %+v", snap.Slots[subtimer.SlotSummon])
+	if !snap.Slots[subtimer.SlotSummon].Running || snap.Slots[subtimer.SlotSummon].DurationSec != 20 {
+		t.Fatalf("expected fixed 20s summon countdown, got %+v", snap.Slots[subtimer.SlotSummon])
 	}
 
 	// Voice event naming a specific scroll ("查克拉") switches active scroll and starts its exact Lv.30 40s CD.

@@ -25,7 +25,7 @@ import kotlin.math.roundToInt
 
 /**
  * Independent floating companion card (second TYPE_ACCESSIBILITY_OVERLAY window)
- * displaying opponent's 4 skills (一技能 / 二技能 / 满级秘卷 / 固定15s通灵)
+ * displaying opponent's 4 skills (一技能 / 二技能 / 满级秘卷 / 固定20s通灵)
  * with tap-to-trigger, long-press-to-clear, inline scroll quick switcher, and live voice status.
  */
 class SubTimerOverlayView(context: Context) : LinearLayout(context) {

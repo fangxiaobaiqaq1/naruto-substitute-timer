@@ -246,3 +246,33 @@ func TestRegionCalibrationIsOptionalAndValidated(t *testing.T) {
 		t.Fatal("unknown profile accepted")
 	}
 }
+
+func TestLegacyV041SummonCooldownMigratesTo20s(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	// Legacy v0.4.1 config persisted summonSec=15 with no summonSecVersion.
+	if err := os.WriteFile(path, []byte(`{"ui":{"subTimer":{"summonSec":15}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load legacy v0.4.1 config failed: %v", err)
+	}
+	if loaded.UI.SubTimer.SummonSec != 20 || loaded.UI.SubTimer.SummonSecVersion != 2 {
+		t.Fatalf("expected legacy 15s summonSec migrated to 20s (v2), got sec=%v ver=%d",
+			loaded.UI.SubTimer.SummonSec, loaded.UI.SubTimer.SummonSecVersion)
+	}
+
+	// Explicit v0.4.2+ user override to 15s must be respected on subsequent loads.
+	loaded.UI.SubTimer.SummonSec = 15
+	if err := Save(path, loaded); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.UI.SubTimer.SummonSec != 15 {
+		t.Fatalf("expected explicit v0.4.2+ user override 15s preserved, got %v", reloaded.UI.SubTimer.SummonSec)
+	}
+}

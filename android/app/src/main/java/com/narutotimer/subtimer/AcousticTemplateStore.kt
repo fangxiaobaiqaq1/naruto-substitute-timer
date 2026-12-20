@@ -280,7 +280,7 @@ class AcousticTemplateStore(context: Context) {
         if (aggByTarget.isEmpty()) return AcousticScoreReport()
 
         // Group competing runner-up margin by effective action: all summons ("通灵", "螃蟹", "熊猫"...)
-        // share the same fixed 15s SUMMON action so similar summon voiceprints never suppress each other!
+        // share the same fixed 20s SUMMON action so similar summon voiceprints never suppress each other!
         val bestByAction = HashMap<Pair<VoiceCommandKind, String>, AcousticMatch>()
         for (ag in aggByTarget.values) {
             var effSim = ag.bestSim

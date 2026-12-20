@@ -675,7 +675,7 @@ class SkillBook private constructor(context: Context) {
         private const val TAG = "SkillBook"
         const val DEFAULT_SKILL1_SECONDS = 10.0
         const val DEFAULT_SKILL2_SECONDS = 10.0
-        const val DEFAULT_SUMMON_SECONDS = 15.0
+        const val DEFAULT_SUMMON_SECONDS = 20.0
 
         @Volatile private var instance: SkillBook? = null
 
@@ -887,7 +887,7 @@ class VoiceCommandParser(private val book: SkillBook) {
         BUILTIN_SCROLL.forEach { register(it, VoiceCommand(VoiceCommandKind.SCROLL), false, 100) }
         BUILTIN_RESET.forEach { register(it, VoiceCommand(VoiceCommandKind.RESET), false, 100) }
 
-        // 4. All summon aliases, structured beasts, custom summons & per-summon overrides (all -> fixed 15s!).
+        // 4. All summon aliases, structured beasts, custom summons & per-summon overrides (all -> fixed 20s!).
         for (a in book.summonAliases) {
             register(a, VoiceCommand(VoiceCommandKind.SUMMON), a == "蜃", 80)
         }

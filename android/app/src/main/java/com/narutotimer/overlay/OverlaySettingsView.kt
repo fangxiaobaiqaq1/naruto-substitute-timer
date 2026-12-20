@@ -241,7 +241,7 @@ class OverlaySettingsView(
         aiEnabled.setOnCheckedChangeListener { _, checked -> if (!syncing) settings.aiEnabled = checked }
         Ui.add(p, aiEnabled, 0f)
         Ui.add(p, Ui.note(context, "默认开启：支持特殊能量条/6豆/242位头像/弹窗防误触，取消勾选可立即切回纯代码模式。"), 0f)
-        subTimerEnabled.text = "独立副计时窗（对面技能 / 秘卷 / 15s通灵 / 离线语音）"
+        subTimerEnabled.text = "独立副计时窗（对面技能 / 秘卷 / 20s通灵 / 离线语音）"
         subTimerEnabled.setOnCheckedChangeListener { _, checked ->
             if (syncing) return@setOnCheckedChangeListener
             val svc = TimerAccessibilityService.instance

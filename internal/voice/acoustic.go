@@ -965,7 +965,7 @@ func (s *TemplateStore) MatchDetailed(samples []float32, minSim float64) Acousti
 	}
 
 	// Group competing runner-up margin by effective action:
-	// all summons ("通灵", "螃蟹", "熊猫", "猿魔", ...) share the exact same fixed 15s summon action,
+	// all summons ("通灵", "螃蟹", "熊猫", "猿魔", ...) share the exact same fixed 20s summon action,
 	// so similar summon voiceprints never suppress each other's margin!
 	effectiveActionKey := func(kind CommandKind, itemKey string) targetKey {
 		if kind == CommandScrollNamed {

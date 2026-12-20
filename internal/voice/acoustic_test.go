@@ -99,7 +99,7 @@ func TestRawMasterPersistenceBackupAndMigration(t *testing.T) {
 func TestSameActionSummonsDoNotBlockMargin(t *testing.T) {
 	store := NewTemplateStore("")
 	crab := synthSpeechTone(300, 560, 0.75)
-	// Record two very similar summon templates ("螃蟹" and "大螃蟹"): both trigger fixed 15s CommandSummon!
+	// Record two very similar summon templates ("螃蟹" and "大螃蟹"): both trigger fixed 20s CommandSummon!
 	if _, err := store.AddFromSamples(crab, CommandSummon, "螃蟹", "螃蟹", ""); err != nil {
 		t.Fatal(err)
 	}

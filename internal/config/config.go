@@ -317,7 +317,7 @@ type SummonAliasOverride struct {
 }
 
 // SubTimerConfig stores settings for the separate companion skill timer window
-// (skill 1, skill 2, max-level secret scroll, and fixed 15s summon).
+// (skill 1, skill 2, max-level secret scroll, and fixed 20s summon).
 type SubTimerConfig struct {
 	Enabled              bool                              `json:"enabled"`
 	AlwaysOnTop          bool                              `json:"alwaysOnTop"`
@@ -331,6 +331,7 @@ type SubTimerConfig struct {
 	CustomSkill2Sec      float64                           `json:"customSkill2Sec,omitempty"`
 	CustomScrollSec      float64                           `json:"customScrollSec,omitempty"`
 	SummonSec            float64                           `json:"summonSec"`
+	SummonSecVersion     int                               `json:"summonSecVersion,omitempty"`
 	HotkeySkill1         string                            `json:"hotkeySkill1,omitempty"`
 	HotkeySkill2         string                            `json:"hotkeySkill2,omitempty"`
 	HotkeyScroll         string                            `json:"hotkeyScroll,omitempty"`
@@ -375,7 +376,8 @@ func DefaultSubTimerConfig() SubTimerConfig {
 		SelectedScroll:      "霸体",
 		LeadTimeEnabled:     false,
 		LeadTimeSeconds:     0.8,
-		SummonSec:           15,
+		SummonSec:           20,
+		SummonSecVersion:    2,
 		HotkeySkill1:        "F1",
 		HotkeySkill2:        "F2",
 		HotkeyScroll:        "F3",

@@ -41,7 +41,7 @@ data class SubTimerSnapshot(
  * Thread-safe 4-slot opponent companion cooldown engine:
  *   - Skill 1 / Skill 2: auto-filled from official catalog + per-ninja user overrides
  *   - Secret Scroll: official Lv.30 max-level table + per-scroll user overrides
- *   - Summon: fixed 15s default (user-editable)
+ *   - Summon: fixed 20s default (user-editable)
  *   - Optional Lead-Time Compensation ("提前冷却 X 秒", deducted on trigger, clamped >= 0.5s)
  */
 class SubTimerEngine(private val book: SkillBook) {

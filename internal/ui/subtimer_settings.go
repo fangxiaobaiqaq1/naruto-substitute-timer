@@ -416,7 +416,7 @@ func (s *session) buildSubVoiceprintTab(w fyne.Window, onDataChanged func()) (fy
 	addSummonBtn := widget.NewButtonWithIcon("添加通灵", theme.ContentAddIcon(), func() {
 		nameEntry := widget.NewEntry()
 		nameEntry.SetPlaceHolder("输入通灵名字或口头简称（如：贝壳、大螃蟹、小熊猫）")
-		dialog.ShowForm("添加自定义通灵（统一固定 15 秒冷却）", "添加并置顶", "取消", []*widget.FormItem{
+		dialog.ShowForm("添加自定义通灵（统一固定 20 秒冷却）", "添加并置顶", "取消", []*widget.FormItem{
 			widget.NewFormItem("通灵名称", nameEntry),
 		}, func(ok bool) {
 			if !ok {
@@ -445,7 +445,7 @@ func (s *session) buildSubVoiceprintTab(w fyne.Window, onDataChanged func()) (fy
 				onDataChanged()
 			}
 			if isNew {
-				dialog.ShowInformation("已添加", fmt.Sprintf("已添加自定义通灵「%s」并自动 ★ 置顶！现在可直接为它录制词声纹（喊出统一触发 15 秒通灵冷却）。", addedName), w)
+				dialog.ShowInformation("已添加", fmt.Sprintf("已添加自定义通灵「%s」并自动 ★ 置顶！现在可直接为它录制词声纹（喊出统一触发 20 秒通灵冷却）。", addedName), w)
 			} else {
 				dialog.ShowInformation("已置顶", fmt.Sprintf("「%s」已在通灵组中，已为你自动 ★ 置顶。", addedName), w)
 			}
@@ -652,7 +652,7 @@ func (s *session) buildSubVoiceprintTab(w fyne.Window, onDataChanged func()) (fy
 			starBtn.Importance = widget.LowImportance
 			nameLbl := widget.NewLabel("占位目标名称")
 			nameLbl.TextStyle = fyne.TextStyle{Bold: true}
-			badgeLbl := widget.NewLabel("未录 · 15s")
+			badgeLbl := widget.NewLabel("未录 · 20s")
 			badgeLbl.Importance = widget.LowImportance
 			left := container.NewHBox(starBtn, nameLbl)
 			box := container.NewBorder(nil, nil, left, badgeLbl)
@@ -1638,7 +1638,7 @@ func (s *session) buildSubCatalogTab(w fyne.Window, jumpToVoiceprint func(group,
 	initSummonSec := normalizedSubTimerConfig(s.cfg.UI.SubTimer).SummonSec
 	s.mu.Unlock()
 	sumSecEntry := widget.NewEntry()
-	sumSecEntry.SetPlaceHolder("默认 15")
+	sumSecEntry.SetPlaceHolder("默认 20")
 	sumSecEntry.SetText(formatOverrideInput(initSummonSec))
 
 	var list *widget.List
@@ -1647,12 +1647,13 @@ func (s *session) buildSubCatalogTab(w fyne.Window, jumpToVoiceprint func(group,
 	saveSumCDBtn := widget.NewButton("保存通灵CD", func() {
 		v, err := strconv.ParseFloat(strings.TrimSpace(sumSecEntry.Text), 64)
 		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 1 || v > 120 {
-			dialog.ShowError(fmt.Errorf("通灵固定冷却请输入 1 到 120 之间的秒数（官方固定 15 秒）"), w)
+			dialog.ShowError(fmt.Errorf("通灵固定冷却请输入 1 到 120 之间的秒数（官方固定 20 秒）"), w)
 			return
 		}
 		v = math.Round(v*10) / 10
 		s.mu.Lock()
 		s.cfg.UI.SubTimer.SummonSec = v
+		s.cfg.UI.SubTimer.SummonSecVersion = 2
 		next := normalizedSubTimerConfig(s.cfg.UI.SubTimer)
 		snapshot := s.settingsSnapshotLocked()
 		s.mu.Unlock()
@@ -1667,10 +1668,11 @@ func (s *session) buildSubCatalogTab(w fyne.Window, jumpToVoiceprint func(group,
 		s.refreshSubTimerNow()
 		dialog.ShowInformation("已保存", fmt.Sprintf("所有通灵的固定冷却已更新为 %s。", formatSubCD(v)), w)
 	})
-	resetSumCDBtn := widget.NewButton("恢复15s", func() {
-		sumSecEntry.SetText("15")
+	resetSumCDBtn := widget.NewButton("恢复20s", func() {
+		sumSecEntry.SetText("20")
 		s.mu.Lock()
 		s.cfg.UI.SubTimer.SummonSec = catalog.DefaultSummonSeconds
+		s.cfg.UI.SubTimer.SummonSecVersion = 2
 		next := normalizedSubTimerConfig(s.cfg.UI.SubTimer)
 		snapshot := s.settingsSnapshotLocked()
 		s.mu.Unlock()
@@ -1734,7 +1736,7 @@ func (s *session) buildSubCatalogTab(w fyne.Window, jumpToVoiceprint func(group,
 	scAlias.SetPlaceHolder("如：金身，防反（逗号分隔）")
 
 	smAlias := widget.NewEntry()
-	smAlias.SetPlaceHolder("如：旁蟹，大螃蟹，贝壳（逗号分隔，喊出统一计时 15s）")
+	smAlias.SetPlaceHolder("如：旁蟹，大螃蟹，贝壳（逗号分隔，喊出统一计时 20s）")
 
 	var ninjaEditorBox, scrollEditorBox, summonEditorBox *fyne.Container
 	var delCustomSumBtn *widget.Button

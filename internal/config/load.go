@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
@@ -182,8 +183,17 @@ func LoadWithNotes(path string) (Config, []string, error) {
 	if mark, err := r.Peek(len(utf8BOM)); err == nil && bytes.Equal(mark, utf8BOM) {
 		_, _ = r.Discard(len(utf8BOM))
 	}
+	// Distinguish legacy v0.4.1 configs (which omitted summonSecVersion and persisted the
+	// old 15s default) from explicit v0.4.2+ configs.
+	cfg.UI.SubTimer.SummonSecVersion = 0
 	if err := decodeStrict(r, &cfg); err != nil {
 		return Config{}, nil, fmt.Errorf("decode config %q: %w", path, err)
+	}
+	if cfg.UI.SubTimer.SummonSecVersion < 2 {
+		if cfg.UI.SubTimer.SummonSec <= 0 || math.Abs(cfg.UI.SubTimer.SummonSec-15.0) < 1e-6 {
+			cfg.UI.SubTimer.SummonSec = 20
+		}
+		cfg.UI.SubTimer.SummonSecVersion = 2
 	}
 	notes := dropUnusableCalibrationBoxes(&cfg)
 	if err := Validate(cfg); err != nil {

@@ -1,5 +1,5 @@
 // Package subtimer implements the companion opponent-skill countdown engine
-// (skill 1, skill 2, max-level secret scroll, and fixed 15s summon),
+// (skill 1, skill 2, max-level secret scroll, and fixed 20s summon),
 // with optional lead-time compensation and user-editable per-ninja / per-scroll overrides.
 package subtimer
 
@@ -49,7 +49,7 @@ type Settings struct {
 	CustomSkill1Sec float64 // <= 0 means auto from opponent ninja skill table (+ per-ninja overrides)
 	CustomSkill2Sec float64 // <= 0 means auto from opponent ninja skill table (+ per-ninja overrides)
 	CustomScrollSec float64 // <= 0 means auto from max-level scroll table (+ per-scroll overrides)
-	SummonSec       float64 // <= 0 defaults to fixed 15s
+	SummonSec       float64 // <= 0 defaults to fixed 20s
 	NinjaOverrides  map[string]config.NinjaCooldownOverride
 	ScrollOverrides map[string]config.ScrollCooldownOverride
 }
@@ -58,7 +58,7 @@ type Settings struct {
 type SlotSnapshot struct {
 	Slot         Slot
 	Title        string  // "一技能" / "二技能" / "秘卷" / "通灵"
-	Subtitle     string  // skill/scroll name or "固定15秒"
+	Subtitle     string  // skill/scroll name or "固定20秒"
 	DurationSec  float64 // effective total CD in seconds
 	Estimated    bool    // true if ninja skill CD fell back to default
 	Running      bool

@@ -31,6 +31,19 @@ class Settings(context: Context) {
                 if ((named || pinned) && !prefs.contains(KEY_SHOW_BOTH)) putBoolean(KEY_SHOW_BOTH, false)
             }.apply()
         }
+        // v0.4.2 hotfix: official duel-arena summon cooldown is fixed 20s (v0.4.1 shipped 15s default).
+        // Upgrade a saved v0.4.1 default (15s) to 20s once while respecting any future manual edits.
+        if (prefs.getInt(KEY_SUB_SUMMON_SEC_VER, 0) < 2) {
+            prefs.edit().apply {
+                if (prefs.contains(KEY_SUB_SUMMON_SEC)) {
+                    val saved = prefs.getFloat(KEY_SUB_SUMMON_SEC, 20.0f)
+                    if (kotlin.math.abs(saved - 15.0f) < 0.01f) {
+                        putFloat(KEY_SUB_SUMMON_SEC, 20.0f)
+                    }
+                }
+                putInt(KEY_SUB_SUMMON_SEC_VER, 2)
+            }.apply()
+        }
     }
 
     // ---- 固定参数（Go config.Default()，Android 不提供修改入口） ----
@@ -243,7 +256,7 @@ class Settings(context: Context) {
         @Synchronized get() = prefs.getBoolean(KEY_DEBUG, false)
         set(value) = put(KEY_DEBUG) { putBoolean(KEY_DEBUG, value) }
 
-    // ---- 独立副计时（对面技能 / 满级秘卷 / 固定 15s 通灵 / 提前冷却 / 离线语音） ----
+    // ---- 独立副计时（对面技能 / 满级秘卷 / 固定 20s 通灵 / 提前冷却 / 离线语音） ----
     var subTimerEnabled: Boolean
         @Synchronized get() = prefs.getBoolean(KEY_SUB_ENABLED, false)
         set(value) = put(KEY_SUB_ENABLED) { putBoolean(KEY_SUB_ENABLED, value) }
@@ -277,7 +290,7 @@ class Settings(context: Context) {
         set(value) = put(KEY_SUB_LEAD_SECONDS) { putFloat(KEY_SUB_LEAD_SECONDS, clampLeadSeconds(value).toFloat()) }
 
     var subTimerSummonSec: Double
-        @Synchronized get() = clampSummonSeconds(prefs.getFloat(KEY_SUB_SUMMON_SEC, 15.0f).toDouble())
+        @Synchronized get() = clampSummonSeconds(prefs.getFloat(KEY_SUB_SUMMON_SEC, 20.0f).toDouble())
         set(value) = put(KEY_SUB_SUMMON_SEC) { putFloat(KEY_SUB_SUMMON_SEC, clampSummonSeconds(value).toFloat()) }
 
     var subTimerVoiceEnabled: Boolean
@@ -423,6 +436,7 @@ class Settings(context: Context) {
         const val KEY_SUB_LEAD_ENABLED = "subTimerLeadEnabled"
         const val KEY_SUB_LEAD_SECONDS = "subTimerLeadSeconds"
         const val KEY_SUB_SUMMON_SEC = "subTimerSummonSec"
+        const val KEY_SUB_SUMMON_SEC_VER = "subTimerSummonSecVer"
         const val KEY_SUB_VOICE_ENABLED = "subTimerVoiceEnabled"
         const val KEY_SUB_VOICE_MIC_ID = "subTimerVoiceMicId"
         const val KEY_SUB_VOICE_THRESHOLD = "subTimerVoiceThreshold"
@@ -466,6 +480,6 @@ class Settings(context: Context) {
         fun clampLeadSeconds(v: Double): Double =
             if (v.isNaN() || v.isInfinite()) 0.8 else (Math.round(v * 10) / 10.0).coerceIn(0.0, 10.0)
         fun clampSummonSeconds(v: Double): Double =
-            if (v.isNaN() || v.isInfinite()) 15.0 else (Math.round(v * 10) / 10.0).coerceIn(1.0, 120.0)
+            if (v.isNaN() || v.isInfinite()) 20.0 else (Math.round(v * 10) / 10.0).coerceIn(1.0, 120.0)
     }
 }

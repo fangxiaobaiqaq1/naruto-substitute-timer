@@ -319,7 +319,7 @@ func (p *Parser) ApplyCustom(c CustomKeywords) {
 		register(ph, Command{Kind: CommandReset}, true, true, false, 100)
 	}
 
-	// 4. All summon phrases, structured beasts, custom summons & per-summon overrides (all -> fixed 15s summon!).
+	// 4. All summon phrases, structured beasts, custom summons & per-summon overrides (all -> fixed 20s summon!).
 	for _, alias := range p.book.SummonAliases() {
 		isMulti := utf8.RuneCountInString(alias) >= 2
 		register(alias, Command{Kind: CommandSummon}, isMulti, isMulti, !isMulti && alias == "蜃", 80)

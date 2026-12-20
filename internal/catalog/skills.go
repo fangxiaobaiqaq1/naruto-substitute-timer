@@ -16,7 +16,7 @@ const (
 	DefaultSkill1Seconds = 10.0
 	DefaultSkill2Seconds = 12.0
 	// DefaultSummonSeconds is the fixed duel arena shared summon cast cooldown.
-	DefaultSummonSeconds = 15.0
+	DefaultSummonSeconds = 20.0
 	// DefaultScrollName is the default selected secret scroll in the companion timer.
 	DefaultScrollName = "霸体"
 )
@@ -45,7 +45,7 @@ type SecretScroll struct {
 	Aliases         []string `json:"aliases"`
 }
 
-// SummonBeast describes one duel-arena summon beast (all share the fixed 15s summon cooldown).
+// SummonBeast describes one duel-arena summon beast (all share the fixed 20s summon cooldown).
 type SummonBeast struct {
 	Name    string   `json:"name"`
 	Popular bool     `json:"popular,omitempty"`
@@ -391,7 +391,7 @@ func (sb *SkillBook) LookupScroll(query string) (SecretScroll, bool) {
 	return s, ok
 }
 
-// SummonCooldownSeconds returns the fixed summon cast cooldown (15s).
+// SummonCooldownSeconds returns the fixed summon cast cooldown (20s).
 func (sb *SkillBook) SummonCooldownSeconds() float64 {
 	if sb == nil || sb.summonSec <= 0 {
 		return DefaultSummonSeconds
